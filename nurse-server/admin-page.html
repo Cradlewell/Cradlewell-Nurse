@@ -2,21 +2,21 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nurse admin portal</title>
 <link rel="icon" type="image/png" href="/favicon.png">
-<meta name="theme-color" content="#F7F6FA">
+<meta name="theme-color" content="#F8FAFD">
 <style>
   :root {
-    --page: #F7F6FA; --card: #fff; --line: #E7E4EE; --line-2: #F0EEF4;
-    --ink: #1F1D26; --muted: #6A6677; --faint: #8C8899;
-    --brand: #6B4C9A; --brand-ink: #4F3577; --brand-soft: #EFE7F7; --brand-tint: #F7F2FB;
+    --page: #F8FAFD; --card: #fff; --line: #E3E9F0; --line-2: #EDF2F8;
+    --ink: #1A2230; --muted: #526070; --faint: #8593A3;
+    --brand: #378ADD; --brand-ink: #1F64AE; --brand-soft: #E3EFFB; --brand-tint: #F3F8FD;
     --present: #90EE90; --present-soft: #E6FBE6; --absent: #FF4D4D; --absent-soft: #FFE5E5; --assigned: #73C2FB;
-    --leave: #FFCC5C; --leave-soft: #FFF5DB; --in-service: #A68BC8; --wait: #B7832F; --wait-soft: #FBF0DC; --off: #CFCBD8;
+    --leave: #FFCC5C; --leave-soft: #FFF5DB; --in-service: #378ADD; --wait: #B7832F; --wait-soft: #FBF0DC; --off: #CBD3DD;
     --r: 14px;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body { margin: 0; font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: var(--ink); background: var(--page); }
   button, input { font: inherit; color: inherit; }
-  a { color: var(--brand); }
+  a { color: var(--brand-ink); }
   svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
   :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -25,8 +25,10 @@
   .app { display: grid; grid-template-columns: 264px 1fr; gap: 20px; padding: 20px; min-height: 100vh; }
   aside { position: sticky; top: 20px; align-self: start; height: calc(100vh - 40px); display: flex; flex-direction: column;
     background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px 14px 14px; }
-  .word { font-size: 21px; font-weight: 700; color: var(--brand); letter-spacing: -.01em; padding: 0 10px; }
-  .eyebrow { font-size: 12px; letter-spacing: .04em; color: var(--muted); padding: 6px 10px 14px; text-transform: uppercase; }
+  .logo { display: flex; align-items: center; gap: 8px; padding: 2px 10px 18px; }
+  .logo img { width: 28px; height: 28px; }
+  .logo b { font-size: 19px; font-weight: 400; color: #6474EE; letter-spacing: -.02em; } .logo b strong { font-weight: 700; }
+  .logo span { font-size: 12px; color: var(--muted); font-weight: 500; }
   nav.side { display: flex; flex-direction: column; gap: 4px; flex: 1; }
   nav.side a, nav.top a { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; border-radius: 10px;
     color: var(--ink); text-decoration: none; transition: background .15s; }
@@ -53,12 +55,12 @@
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 18px; }
   .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-  .link { background: none; border: 0; padding: 6px 4px; color: var(--brand); font-weight: 600; font-size: 14px; cursor: pointer; text-decoration: none; border-radius: 8px; }
+  .link { background: none; border: 0; padding: 6px 4px; color: var(--brand-ink); font-weight: 600; font-size: 14px; cursor: pointer; text-decoration: none; border-radius: 8px; }
   .link:hover { text-decoration: underline; }
 
   .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
   .stat { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; transition: border-color .15s, transform .15s; }
-  a.stat:hover { border-color: #D6CCE6; transform: translateY(-1px); }
+  a.stat:hover { border-color: #B9D3EE; transform: translateY(-1px); }
   .stat .top { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
   .stat .top svg { color: var(--brand); }
   .stat .num { font-size: 30px; font-weight: 600; line-height: 1.2; margin-top: 6px; font-variant-numeric: tabular-nums; }
@@ -115,7 +117,7 @@
   .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; } .btn.primary:hover { background: var(--brand-ink); }
   .btn:disabled { opacity: .5; cursor: default; }
   .search { min-height: 40px; width: 280px; max-width: 100%; padding: 0 12px 0 36px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 14px;
-    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236A6677' stroke-width='2' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center; }
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23526070' stroke-width='2' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center; }
   .chg { background: #fff; border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 10px; overflow: hidden; }
   .chg-row { width: 100%; display: grid; grid-template-columns: minmax(160px, 1.2fr) 2fr 150px 24px; align-items: center; gap: 14px; padding: 14px 18px;
     background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
@@ -155,7 +157,7 @@
   input[type="date"], input[type="month"] { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
   .chip { min-height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 14px; }
-  .chip[aria-pressed="true"] { background: var(--brand-soft); border-color: #DCCDEE; color: var(--brand-ink); font-weight: 600; }
+  .chip[aria-pressed="true"] { background: var(--brand-soft); border-color: #BFD8F1; color: var(--brand-ink); font-weight: 600; }
 
   table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
   th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 0 10px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -174,8 +176,8 @@
   section[hidden] { display: none; }
 
   .doc-tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; } .doc-tag.new { background: var(--present-soft); color: #1E6B2A; } .doc-tag.removed { background: var(--absent-soft); color: #94403B; }
-  dialog { border: 0; border-radius: 18px; padding: 22px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(31,29,38,.2); }
-  dialog::backdrop { background: rgba(31,29,38,.35); }
+  dialog { border: 0; border-radius: 18px; padding: 22px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(26,34,48,.2); }
+  dialog::backdrop { background: rgba(26,34,48,.35); }
   dialog h2 { margin-bottom: 6px; } dialog p { margin: 0 0 14px; color: var(--muted); }
   dialog textarea { width: 100%; min-height: 90px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; resize: vertical; }
   dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
@@ -189,7 +191,7 @@
     aside { display: none; }
     header.top { display: block; position: sticky; top: 0; z-index: 5; background: var(--page); padding: 14px 0 0; }
     .bar-top { display: flex; align-items: center; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-    .bar-top .word { padding: 0; font-size: 20px; } .bar-top small { display: block; color: var(--muted); font-size: 13px; }
+    .bar-top .logo { padding: 0; }
     .bar-top .icon-btn { margin-left: auto; }
     nav.top { display: flex; gap: 4px; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
     nav.top::-webkit-scrollbar { display: none; }
@@ -219,15 +221,14 @@
 
 <div class="app">
   <aside aria-label="Admin menu">
-    <div class="word">cradlewell.</div>
-    <div class="eyebrow">Nurse admin portal</div>
+    <div class="logo"><img src="/favicon.png" alt="" width="28" height="28"><b><strong>Cradle</strong>well</b><span>Admin</span></div>
     <nav class="side" id="side"></nav>
     <div class="me"><div class="avatar" aria-hidden="true">CW</div><div><b>Administrator</b><small>Cradlewell</small></div>
       <button class="icon-btn" type="button" data-out aria-label="Sign out" title="Sign out"><svg class="i"><use href="#i-logout"/></svg></button></div>
   </aside>
 
   <header class="top">
-    <div class="bar-top"><div><div class="word">cradlewell.</div><small>Nurse admin portal</small></div>
+    <div class="bar-top"><div class="logo"><img src="/favicon.png" alt="" width="28" height="28"><b><strong>Cradle</strong>well</b><span>Admin</span></div>
       <button class="icon-btn" type="button" data-out aria-label="Sign out" title="Sign out"><svg class="i"><use href="#i-logout"/></svg></button>
       <div class="avatar" aria-hidden="true">CW</div></div>
     <nav class="top" id="top" aria-label="Admin menu"></nav>

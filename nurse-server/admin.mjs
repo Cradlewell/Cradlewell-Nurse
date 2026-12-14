@@ -56,26 +56,28 @@ export const LOGIN_PAGE = `<!DOCTYPE html>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
-    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1F1D26;
-    background: linear-gradient(160deg, #EFE7F7 0%, #F7F6FA 55%); }
-  main { width: 100%; max-width: 400px; background: #fff; border: 1px solid #E7E4EE; border-radius: 20px; padding: 32px 28px;
-    box-shadow: 0 12px 32px rgba(79,53,119,.10); }
-  .brand { margin-bottom: 26px; color: #6B4C9A; font-weight: 700; font-size: 22px; letter-spacing: -.01em; }
-  .brand small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; letter-spacing: .04em; text-transform: uppercase; color: #6A6677; }
-  h1 { font-size: 22px; margin: 0 0 4px; } p.sub { margin: 0 0 24px; color: #6A6677; }
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1A2230;
+    background: linear-gradient(160deg, #E3EFFB 0%, #F8FAFD 55%); }
+  main { width: 100%; max-width: 400px; background: #fff; border: 1px solid #E3E9F0; border-radius: 20px; padding: 32px 28px;
+    box-shadow: 0 12px 32px rgba(31,100,174,.10); }
+  .logo { display: flex; align-items: center; gap: 8px; margin-bottom: 26px; }
+  .logo img { width: 28px; height: 28px; }
+  .logo b { font-size: 19px; font-weight: 400; color: #6474EE; letter-spacing: -.02em; } .logo b strong { font-weight: 700; }
+  .logo span { font-size: 12px; color: #526070; font-weight: 500; }
+  h1 { font-size: 22px; margin: 0 0 4px; } p.sub { margin: 0 0 24px; color: #526070; }
   label { display: block; font-weight: 600; font-size: 14px; margin: 0 0 6px; }
   .field { position: relative; margin-bottom: 16px; }
-  input { width: 100%; height: 48px; padding: 0 14px; font: inherit; color: inherit; border: 1px solid #A9A4B5; border-radius: 12px; background: #fff; }
-  input:focus { outline: none; border: 2px solid #6B4C9A; padding: 0 13px; }
-  .show { position: absolute; right: 6px; bottom: 6px; height: 36px; padding: 0 10px; border: 0; background: none; color: #6B4C9A; font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; }
-  .show:hover { background: #EFE7F7; }
-  button.go { width: 100%; height: 50px; margin-top: 8px; border: 0; border-radius: 999px; background: #6B4C9A; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
-  button.go:hover { background: #4F3577; } button.go:disabled { opacity: .6; cursor: default; }
+  input { width: 100%; height: 48px; padding: 0 14px; font: inherit; color: inherit; border: 1px solid #8593A3; border-radius: 12px; background: #fff; }
+  input:focus { outline: none; border: 2px solid #378ADD; padding: 0 13px; }
+  .show { position: absolute; right: 6px; bottom: 6px; height: 36px; padding: 0 10px; border: 0; background: none; color: #1F64AE; font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; }
+  .show:hover { background: #E3EFFB; }
+  button.go { width: 100%; height: 50px; margin-top: 8px; border: 0; border-radius: 999px; background: #378ADD; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button.go:hover { background: #1F64AE; } button.go:disabled { opacity: .6; cursor: default; }
   #err { min-height: 20px; margin: 0 0 8px; color: #C62828; font-size: 14px; }
-  .foot { margin: 20px 0 0; text-align: center; color: #6A6677; font-size: 13px; }
+  .foot { margin: 20px 0 0; text-align: center; color: #526070; font-size: 13px; }
 </style></head>
 <body><main>
-  <div class="brand">cradlewell.<small>Nurse admin portal</small></div>
+  <div class="logo"><img src="/favicon.png" alt="" width="28" height="28"><b><strong>Cradle</strong>well</b><span>Admin</span></div>
   <h1>Admin sign in</h1>
   <p class="sub">Attendance, visits, leave and profile edits for your nurses.</p>
   <form id="f" novalidate>
