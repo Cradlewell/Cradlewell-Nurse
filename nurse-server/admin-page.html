@@ -2,14 +2,14 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nurse admin portal</title>
 <link rel="icon" type="image/png" href="/favicon.png">
-<meta name="theme-color" content="#F8FAFD">
+<meta name="theme-color" content="#F4F5F8">
 <style>
   :root {
-    --page: #F8FAFD; --card: #fff; --line: #E3E9F0; --line-2: #EDF2F8;
-    --ink: #1A2230; --muted: #526070; --faint: #8593A3;
-    --brand: #378ADD; --brand-ink: #1F64AE; --brand-soft: #E3EFFB; --brand-tint: #F3F8FD;
+    --page: #F4F5F8; --card: #fff; --line: #E3E5ED; --line-2: #EDEFF3;
+    --ink: #252332; --muted: #6A6E78; --faint: #8E93A0;
+    --brand: #5878DF; --brand-ink: #3D57B0; --brand-soft: #E8ECF7; --brand-tint: #F5F7FC;
     --present: #90EE90; --present-soft: #E6FBE6; --absent: #FF4D4D; --absent-soft: #FFE5E5; --assigned: #73C2FB;
-    --leave: #FFCC5C; --leave-soft: #FFF5DB; --in-service: #378ADD; --wait: #B7832F; --wait-soft: #FBF0DC; --off: #CBD3DD;
+    --leave: #FFCC5C; --leave-soft: #FFF5DB; --in-service: #5878DF; --wait: #B7832F; --wait-soft: #FBF0DC; --off: #D5D9E3;
     --r: 14px;
   }
   * { box-sizing: border-box; }
@@ -60,7 +60,7 @@
 
   .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
   .stat { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; transition: border-color .15s, transform .15s; }
-  a.stat:hover { border-color: #B9D3EE; transform: translateY(-1px); }
+  a.stat:hover { border-color: #C5CADA; transform: translateY(-1px); }
   .stat .top { display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
   .stat .top svg { color: var(--brand); }
   .stat .num { font-size: 30px; font-weight: 600; line-height: 1.2; margin-top: 6px; font-variant-numeric: tabular-nums; }
@@ -117,7 +117,7 @@
   .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; } .btn.primary:hover { background: var(--brand-ink); }
   .btn:disabled { opacity: .5; cursor: default; }
   .search { min-height: 40px; width: 280px; max-width: 100%; padding: 0 12px 0 36px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 14px;
-    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23526070' stroke-width='2' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center; }
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236A6E78' stroke-width='2' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center; }
   .chg { background: #fff; border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 10px; overflow: hidden; }
   .chg-row { width: 100%; display: grid; grid-template-columns: minmax(160px, 1.2fr) 2fr 150px 24px; align-items: center; gap: 14px; padding: 14px 18px;
     background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
@@ -157,7 +157,7 @@
   input[type="date"], input[type="month"] { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
   .chip { min-height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 14px; }
-  .chip[aria-pressed="true"] { background: var(--brand-soft); border-color: #BFD8F1; color: var(--brand-ink); font-weight: 600; }
+  .chip[aria-pressed="true"] { background: var(--brand-soft); border-color: #BFC9E6; color: var(--brand-ink); font-weight: 600; }
 
   table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
   th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 0 10px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -176,8 +176,8 @@
   section[hidden] { display: none; }
 
   .doc-tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; } .doc-tag.new { background: var(--present-soft); color: #1E6B2A; } .doc-tag.removed { background: var(--absent-soft); color: #94403B; }
-  dialog { border: 0; border-radius: 18px; padding: 22px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(26,34,48,.2); }
-  dialog::backdrop { background: rgba(26,34,48,.35); }
+  dialog { border: 0; border-radius: 18px; padding: 22px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(37,35,50,.2); }
+  dialog::backdrop { background: rgba(37,35,50,.35); }
   dialog h2 { margin-bottom: 6px; } dialog p { margin: 0 0 14px; color: var(--muted); }
   dialog textarea { width: 100%; min-height: 90px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; resize: vertical; }
   dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }

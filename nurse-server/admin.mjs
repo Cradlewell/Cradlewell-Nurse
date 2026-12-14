@@ -56,25 +56,25 @@ export const LOGIN_PAGE = `<!DOCTYPE html>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
-    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1A2230;
-    background: linear-gradient(160deg, #E3EFFB 0%, #F8FAFD 55%); }
-  main { width: 100%; max-width: 400px; background: #fff; border: 1px solid #E3E9F0; border-radius: 20px; padding: 32px 28px;
-    box-shadow: 0 12px 32px rgba(31,100,174,.10); }
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #252332;
+    background: linear-gradient(160deg, #E8ECF7 0%, #F4F5F8 55%); }
+  main { width: 100%; max-width: 400px; background: #fff; border: 1px solid #E3E5ED; border-radius: 20px; padding: 32px 28px;
+    box-shadow: 0 12px 32px rgba(61,87,176,.10); }
   .logo { display: flex; align-items: center; gap: 8px; margin-bottom: 26px; }
   .logo img { width: 28px; height: 28px; }
   .logo b { font-size: 19px; font-weight: 400; color: #6474EE; letter-spacing: -.02em; } .logo b strong { font-weight: 700; }
-  .logo span { font-size: 12px; color: #526070; font-weight: 500; }
-  h1 { font-size: 22px; margin: 0 0 4px; } p.sub { margin: 0 0 24px; color: #526070; }
+  .logo span { font-size: 12px; color: #6A6E78; font-weight: 500; }
+  h1 { font-size: 22px; margin: 0 0 4px; } p.sub { margin: 0 0 24px; color: #6A6E78; }
   label { display: block; font-weight: 600; font-size: 14px; margin: 0 0 6px; }
   .field { position: relative; margin-bottom: 16px; }
-  input { width: 100%; height: 48px; padding: 0 14px; font: inherit; color: inherit; border: 1px solid #8593A3; border-radius: 12px; background: #fff; }
-  input:focus { outline: none; border: 2px solid #378ADD; padding: 0 13px; }
-  .show { position: absolute; right: 6px; bottom: 6px; height: 36px; padding: 0 10px; border: 0; background: none; color: #1F64AE; font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; }
-  .show:hover { background: #E3EFFB; }
-  button.go { width: 100%; height: 50px; margin-top: 8px; border: 0; border-radius: 999px; background: #378ADD; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
-  button.go:hover { background: #1F64AE; } button.go:disabled { opacity: .6; cursor: default; }
+  input { width: 100%; height: 48px; padding: 0 14px; font: inherit; color: inherit; border: 1px solid #8E93A0; border-radius: 12px; background: #fff; }
+  input:focus { outline: none; border: 2px solid #5878DF; padding: 0 13px; }
+  .show { position: absolute; right: 6px; bottom: 6px; height: 36px; padding: 0 10px; border: 0; background: none; color: #3D57B0; font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; }
+  .show:hover { background: #E8ECF7; }
+  button.go { width: 100%; height: 50px; margin-top: 8px; border: 0; border-radius: 999px; background: #5878DF; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button.go:hover { background: #3D57B0; } button.go:disabled { opacity: .6; cursor: default; }
   #err { min-height: 20px; margin: 0 0 8px; color: #C62828; font-size: 14px; }
-  .foot { margin: 20px 0 0; text-align: center; color: #526070; font-size: 13px; }
+  .foot { margin: 20px 0 0; text-align: center; color: #6A6E78; font-size: 13px; }
 </style></head>
 <body><main>
   <div class="logo"><img src="/favicon.png" alt="" width="28" height="28"><b><strong>Cradle</strong>well</b><span>Admin</span></div>
