@@ -3,6 +3,7 @@
 // Shows today's attendance and visits and the nurse list, and the leave and profile edit requests to approve or reject.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { clientIp } from './lib.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -37,10 +38,20 @@ function sessionOk(req) {
   return Boolean(m && Number(m[1]) > Date.now() && same(m[2], sign(m[1])));
 }
 // Basic auth (email:password) is still accepted for scripts and tests; the browser never shows its pop-up.
+// After 20 wrong Basic sign-ins in 15 minutes from one address, Basic is refused to that address for the rest of that
+// time (the password cannot be guessed through it, and others cannot lock the care team out; the sign-in page has its own limit).
+const basicMisses = new Map(); // address -> times of wrong tries
 function basicOk(req) {
   const m = /^Basic (\S+)$/.exec(req.headers.authorization ?? '');
-  const pair = m ? Buffer.from(m[1], 'base64').toString('utf8') : '';
-  return pair.includes(':') && rightLogin(pair.slice(0, pair.indexOf(':')), pair.slice(pair.indexOf(':') + 1));
+  if (!m) return false;
+  const t = Date.now(), ip = clientIp(req);
+  const misses = (basicMisses.get(ip) ?? []).filter((x) => x > t - 15 * 60e3);
+  if (misses.length >= 20) return false;
+  const pair = Buffer.from(m[1], 'base64').toString('utf8');
+  const ok = pair.includes(':') && rightLogin(pair.slice(0, pair.indexOf(':')), pair.slice(pair.indexOf(':') + 1));
+  if (!ok) basicMisses.set(ip, [...misses, t]);
+  if (basicMisses.size > 5000) for (const [k, v] of basicMisses) if (!v.some((x) => x > t - 15 * 60e3)) basicMisses.delete(k);
+  return ok;
 }
 export const signedIn = (req) => { settings(); return sessionOk(req) || basicOk(req); };
 

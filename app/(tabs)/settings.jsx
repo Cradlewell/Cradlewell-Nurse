@@ -64,8 +64,8 @@ export default function Profile() {
                     </View>
                     {nurse && (
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-                            {/* The Nurse ID set by the care team in the Cradlewell dashboard; the system ID until one is set. */}
-                            {!!(nurse.staffId || nurse.id) && <Chip label={`ID ${nurse.staffId || nurse.id}`} tone="grey" icon="id-card" style={{ backgroundColor: M.surfaceLowest }} />}
+                            {/* Only the Nurse ID the care team typed in the Cradlewell dashboard; nothing until one is set. */}
+                            {!!nurse.staffId && <Chip label={`ID ${nurse.staffId}`} tone="grey" icon="id-card" style={{ backgroundColor: M.surfaceLowest }} />}
                             <Chip label="Verified nurse" tone="green" icon="verified" />
                         </View>
                     )}

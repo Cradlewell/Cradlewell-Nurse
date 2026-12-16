@@ -1,5 +1,5 @@
 // A nurse's visits, her month, check-in / check-out with the family's PIN, and phone notifications.
-import { db, addDays, absMin, pinOpensAbs, fromMin, fmtTime, fmtDateRuns, visitPin, PIN_OPENS_BEFORE_MIN, REMIND_BEFORE_MIN, OVERDUE_AFTER_MIN } from './lib.mjs';
+import { db, devicesOf, addDays, absMin, pinOpensAbs, fromMin, fmtTime, fmtDateRuns, visitPin, PIN_OPENS_BEFORE_MIN, REMIND_BEFORE_MIN, OVERDUE_AFTER_MIN } from './lib.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
@@ -86,12 +86,15 @@ const tries = new Map();
 export async function verifyPin({ bookingId, date, nurseId, pin, step = 'check-in' }, now) {
   if (!bookingId || !/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) throw fail(400, 'bookingId and date are required.');
   if (step !== 'check-in' && step !== 'check-out') throw fail(400, "step must be 'check-in' or 'check-out'.");
+  const [[s]] = await db().query('SELECT * FROM nurse_shifts WHERE booking_id = ? AND date = ?', [String(bookingId), date]);
+  if (!s) throw fail(404, 'No visit found for this booking and date.');
+  if (s.nurse_id !== nurseId) throw fail(403, 'This visit is assigned to another nurse.');
+  // The booking id as stored, not as typed: the database may match "ab-1 " or "ab-1" to "AB-1", and neither the PIN lock
+  // nor the PIN itself may change with the spelling.
+  bookingId = s.booking_id;
   const key = `${bookingId}|${date}|${step}`;
   const wait = () => fail(429, 'Too many wrong PINs. Please wait 10 minutes and try again.');
   if (tries.get(key)?.until > Date.now()) throw wait();
-  const [[s]] = await db().query('SELECT * FROM nurse_shifts WHERE booking_id = ? AND date = ?', [bookingId, date]);
-  if (!s) throw fail(404, 'No visit found for this booking and date.');
-  if (s.nurse_id !== nurseId) throw fail(403, 'This visit is assigned to another nurse.');
   const [[c]] = await db().query('SELECT * FROM shift_checks WHERE booking_id = ? AND date = ?', [bookingId, date]);
   if (step === 'check-out' && !c?.checked_in_at) throw fail(409, 'Check in first: this visit has not started yet.');
   if (step === 'check-in' && c?.checked_out_at) throw fail(409, 'This visit is already finished.');
@@ -211,8 +214,7 @@ export async function alertPass(now) {
     if (r.affectedRows === 1) mine.push(a);
   }
   if (!mine.length) return [];
-  const [devices] = await db().query("SELECT d.token, d.nurse_id FROM nurse_devices d JOIN nurse_app_links l ON l.nurse_id = d.nurse_id AND l.state = 'approved' WHERE d.nurse_id IN (?)",
-    [[...new Set(mine.map((a) => a.nurseId))]]);
+  const devices = await devicesOf([...new Set(mine.map((a) => a.nurseId))]);
   // New visits of one booking go in one message; reminders are one per visit.
   const groups = new Map();
   for (const a of mine) {

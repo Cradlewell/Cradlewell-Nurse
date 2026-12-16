@@ -4,7 +4,7 @@
 //   Leave: she asks in the app (personal, sick or emergency, from - to, reason). The care team approves or rejects it on
 //   this server's page /admin. Approved leave is also added to the Cradlewell leaves table, so the dashboard plans cover.
 //   Approved leave can be cancelled there too: its days from today (before the attendance window closes) or tomorrow.
-import { db, addDays, dow, diffDays, fmtTime, fmtDateRuns, fromMin } from './lib.mjs';
+import { db, devicesOf, addDays, dow, diffDays, fmtTime, fmtDateRuns, fromMin } from './lib.mjs';
 import { push } from './visits.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -68,8 +68,9 @@ export function dayStatus(d, { now, start, off, leave, absence, marks }) {
   if (inRange(leave, d)) return 'leave';
   if (off.has(dow(d))) return 'off';
   if (d > now.date) return 'future';
+  if (m?.status === 'absent') return 'absent'; // marked absent, also by the care team before she started on the app
   if (d < start) return 'none';
-  if (inRange(absence, d) || m?.status === 'absent') return 'absent';
+  if (inRange(absence, d)) return 'absent';
   if (d === now.date && now.time < CLOSES) return 'pending';
   return 'absent';
 }
@@ -138,6 +139,26 @@ export async function absentPass(now) {
   }
   absentDoneFor = now.date;
   return n;
+}
+
+// POST /api/admin/attendance { nurseId, date, status: present | absent, time: 'HH:MM' (optional, present only) }: the care team adds a
+// missed mark or marks a day absent, and can change it later. Only attendance changes: her visits and the schedule stay
+// as they are (only approved leave changes those). Not for future days, her weekly off or days of approved leave.
+export async function setAttendance(body, now) {
+  const { nurseId, date, status } = body ?? {};
+  if (typeof nurseId !== 'string' || !nurseId) throw fail(400, 'Choose a nurse.');
+  if (!isDate(date)) throw fail(400, 'date must be YYYY-MM-DD.');
+  if (status !== 'present' && status !== 'absent') throw fail(400, 'Choose present or absent.');
+  const time = status === 'present' ? hhmm(body.time, null) : null;
+  if (date > now.date || (date === now.date && time && time > now.time)) throw fail(409, 'You can only mark attendance up to now.');
+  const [[p]] = await db().query("SELECT weekly_off FROM professionals WHERE id = ? AND kind = 'nurse'", [nurseId]);
+  if (!p) throw fail(404, 'No such nurse.');
+  if (offDays(p.weekly_off).has(dow(date))) throw fail(409, 'That day is her weekly off. No attendance is needed.');
+  const { leave } = await away(nurseId, date, date);
+  if (inRange(leave, date)) throw fail(409, 'She is on approved leave that day. Cancel the leave first to change attendance.');
+  await db().query('INSERT INTO nurse_attendance (nurse_id, date, status, marked_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE status = VALUES(status), marked_at = VALUES(marked_at)',
+    [nurseId, date, status, time && `${date} ${time}:00`]);
+  return { ok: true };
 }
 
 // --- leave requests -----------------------------------------------------------------------------------------------------
@@ -239,7 +260,7 @@ export async function finishApprovals() {
 
 async function tell(nurseId, title, body, id) {
   try {
-    const [devices] = await db().query('SELECT token FROM nurse_devices WHERE nurse_id = ?', [nurseId]);
+    const devices = await devicesOf([nurseId]);
     if (devices.length) await push(devices.map((d) => ({ to: d.token, sound: 'default', channelId: 'default', priority: 'high', title, body, data: { kind: 'leave', id } })));
   } catch (e) { console.log('Leave notification not sent:', e.message); }
 }
@@ -333,6 +354,14 @@ export async function cancelLeave(body, now) {
 // Keeps approved requests in step with the Cradlewell dashboard. Leave deleted there: the request shows cancelled. Leave
 // shortened or split there: the request shows the days still on leave. The nurse is told once (the note is the marker).
 // Runs every minute and before leave lists are shown. Requests ended more than 31 days ago are left as they are.
+// Why the care team removed leave on these days in the Cradlewell dashboard (it asks for a reason), or null.
+// An older Cradlewell server without the leave_removals table: null.
+async function removalReason(nurseId, days, since) {
+  const [rows] = await db().query('SELECT reason FROM leave_removals WHERE pro_id = ? AND from_date <= ? AND to_date >= ? AND created_at >= ? ORDER BY id DESC LIMIT 1',
+    [nurseId, days[days.length - 1], days[0], since]).catch(() => [[]]);
+  return rows[0]?.reason ?? null;
+}
+
 export async function syncLeaves(now, nurseId = null) {
   const [reqs] = await db().query(`SELECT * FROM nurse_leave_requests WHERE status = 'approved' AND to_date >= ?${nurseId ? ' AND nurse_id = ?' : ''}`,
     [addDays(now.date, -31), ...(nurseId ? [nurseId] : [])]);
@@ -341,19 +370,22 @@ export async function syncLeaves(now, nurseId = null) {
     const off = await weeklyOff(r.nurse_id); // her weekly off days were never added, so they are not missing
     const all = workDays(r.from_date, r.to_date, off), kept = all.filter((d) => rows.some((x) => d >= x.from_date && d <= x.to_date));
     if (kept.length === all.length) continue;
+    const gone = all.filter((d) => !kept.includes(d));
+    const why = await removalReason(r.nurse_id, gone, r.decided_at ?? r.created_at);
+    const said = why ? ` Reason: ${why}${/[.!?]$/.test(why) ? '' : '.'}` : '';
     if (!kept.length) {
       const [u] = await db().query("UPDATE nurse_leave_requests SET status = 'cancelled', note = ?, decided_at = NOW() WHERE id = ? AND status = 'approved' AND from_date = ? AND to_date = ?",
-        ['Cancelled by Cradlewell admin.', r.id, r.from_date, r.to_date]);
-      if (u.affectedRows === 1) await tell(r.nurse_id, 'Leave cancelled', `Your ${LEAVE_TYPES[r.type].toLowerCase()} leave (${fmtDateRuns(all)}) was cancelled by Cradlewell admin. Please mark attendance on these days.`, r.id);
+        [why ?? 'Cancelled by Cradlewell admin.', r.id, r.from_date, r.to_date]);
+      if (u.affectedRows === 1) await tell(r.nurse_id, 'Leave cancelled', `Your ${LEAVE_TYPES[r.type].toLowerCase()} leave (${fmtDateRuns(all)}) was cancelled by Cradlewell admin.${said} Please mark attendance on these days.`, r.id);
       continue;
     }
     const from = kept[0], to = kept[kept.length - 1];
     const gaps = kept.length !== workDays(from, to, off).length;
-    const note = gaps ? `Changed by Cradlewell admin: leave on ${fmtDateRuns(kept)} only.` : r.note;
+    const note = why ?? (gaps ? `Changed by Cradlewell admin: leave on ${fmtDateRuns(kept)} only.` : r.note);
     if (from === r.from_date && to === r.to_date && note === r.note) continue;
     const [u] = await db().query("UPDATE nurse_leave_requests SET from_date = ?, to_date = ?, note = ? WHERE id = ? AND status = 'approved' AND from_date = ? AND to_date = ?",
       [from, to, note, r.id, r.from_date, r.to_date]);
-    if (u.affectedRows === 1) await tell(r.nurse_id, 'Leave changed', `Your ${LEAVE_TYPES[r.type].toLowerCase()} leave is now ${fmtDateRuns(kept)}. Please mark attendance on the other days.`, r.id);
+    if (u.affectedRows === 1) await tell(r.nurse_id, 'Leave changed', `Your ${LEAVE_TYPES[r.type].toLowerCase()} leave is now ${fmtDateRuns(kept)}.${said} Please mark attendance on the other days.`, r.id);
   }
   await db().query('DELETE k FROM nurse_leave_links k LEFT JOIN leaves l ON l.id = k.leave_id WHERE l.id IS NULL');
 }
@@ -376,7 +408,7 @@ export async function attendanceReminderPass(now) {
     if (r.affectedRows === 1) due.push(x.nurse_id);
   }
   if (!due.length) return [];
-  const [devices] = await db().query('SELECT token FROM nurse_devices WHERE nurse_id IN (?)', [due]);
+  const devices = await devicesOf(due);
   const messages = devices.map((d) => ({ to: d.token, sound: 'default', channelId: 'default', priority: 'high',
     title: 'Mark your attendance', body: `You have not marked attendance today. Please mark it before ${fmtTime(CLOSES)}, or you will be marked absent.`,
     data: { kind: 'attendance' } }));

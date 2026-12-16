@@ -2,7 +2,7 @@
 // The nurse server is separate from the Cradlewell app. It reads the same MySQL database (visits are in nurse_shifts,
 // written by the Cradlewell app) and writes only check-in / check-out times (shift_checks) and its own nurse_* tables.
 import { readFileSync, existsSync, appendFileSync } from 'node:fs';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import mysql from 'mysql2/promise';
 
 // --- settings: environment variables, else nurse-server/.env.local (never committed) ---------------------------------
@@ -42,7 +42,7 @@ export const db = () => (pool ??= mysql.createPool({
 const SCHEMA = [
   // The Expo push token of each phone a nurse signed in on.
   `CREATE TABLE IF NOT EXISTS nurse_devices (
-    token VARCHAR(250) PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL, updated_at DATETIME NOT NULL, INDEX (nurse_id))`,
+    token VARCHAR(250) PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL, nurse_key VARCHAR(64) NULL, updated_at DATETIME NOT NULL, INDEX (nurse_id))`,
   // Each nurse's last sign-in. state: 'approved', or 'pending' (not yet approved on the nurse app's sign-in server).
   `CREATE TABLE IF NOT EXISTS nurse_app_links (
     nurse_id VARCHAR(20) PRIMARY KEY, state VARCHAR(10) NOT NULL, linked_at DATETIME NOT NULL)`,
@@ -108,6 +108,12 @@ export async function setup() {
   // Chat messages she edited (edited_ms) and the one pinned message of a chat (pinned_ms).
   const [cols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'chat_messages'");
   for (const c of ['edited_ms', 'pinned_ms']) if (!cols.some((x) => x.c === c)) await db().query(`ALTER TABLE chat_messages ADD COLUMN ${c} BIGINT NULL`);
+  // Each phone's push token is tied to the email and mobile she signed in with (nurse_key). Phones saved before that get
+  // her details as they are now.
+  const [dcols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'nurse_devices'");
+  if (!dcols.some((x) => x.c === 'nurse_key')) await db().query('ALTER TABLE nurse_devices ADD COLUMN nurse_key VARCHAR(64) NULL');
+  const [old] = await db().query('SELECT d.token, p.email, p.phone FROM nurse_devices d JOIN professionals p ON p.id = d.nurse_id WHERE d.nurse_key IS NULL');
+  for (const r of old) await db().query('UPDATE nurse_devices SET nurse_key = ? WHERE token = ?', [deviceKey(r), r.token]);
   // Leave approved before nurse_leave_links existed kept its one row in nurse_leave_requests.leave_id.
   await db().query('INSERT IGNORE INTO nurse_leave_links (request_id, leave_id) SELECT id, leave_id FROM nurse_leave_requests WHERE leave_id IS NOT NULL');
   // An approval cut off by a stop (status 'approving') is finished by attendance.mjs finishApprovals() at start.
@@ -167,6 +173,22 @@ const TOKEN_DAYS = 30;
 const sign = (s) => createHmac('sha256', process.env.NURSE_TOKEN_SECRET).update(`nurse:${s}`).digest('base64url');
 export const mobile10 = (v) => String(v ?? '').replace(/\D/g, '').slice(-10);
 export const nurseKey = (n) => `${String(n.email ?? '').trim().toLowerCase()}|${mobile10(n.phone)}`;
+// A phone's push token is saved with deviceKey(her details at sign-in). When her email or mobile changes (her sign-in has
+// ended), that phone gets no more notifications and is removed.
+export const deviceKey = (n) => createHash('sha256').update(`device:${nurseKey(n)}`).digest('base64url');
+export async function devicesOf(nurseIds) {
+  if (!nurseIds.length) return [];
+  const [rows] = await db().query(`SELECT d.token, d.nurse_id, d.nurse_key, p.email, p.phone FROM nurse_devices d
+      JOIN nurse_app_links l ON l.nurse_id = d.nurse_id AND l.state = 'approved'
+      JOIN professionals p ON p.id = d.nurse_id AND p.active = 1 WHERE d.nurse_id IN (?)`, [nurseIds]);
+  const stale = rows.filter((r) => r.nurse_key !== deviceKey(r)).map((r) => r.token);
+  if (stale.length) await db().query('DELETE FROM nurse_devices WHERE token IN (?)', [stale]);
+  return rows.filter((r) => r.nurse_key === deviceKey(r)).map((r) => ({ token: r.token, nurse_id: r.nurse_id }));
+}
+// The visitor's address. Behind nginx on the live server (TRUST_PROXY=1) every request comes from nginx itself, so its
+// X-Forwarded-For says who it is: the last entry, the one nginx added (the ones before it the visitor can make up).
+export const clientIp = (req) => (process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim() : '')
+  || req.socket.remoteAddress || '';
 export function nurseToken(nurseId, key) {
   const body = `${nurseId}.${Date.now() + TOKEN_DAYS * 864e5}`;
   return `${body}.${sign(`${body}|${key}`)}`;

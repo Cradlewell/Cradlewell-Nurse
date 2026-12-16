@@ -11,7 +11,8 @@ import { join } from 'node:path';
 
 const DB = process.env.MYSQL_DATABASE;
 if (!DB || !/test/.test(DB)) { console.error('Set MYSQL_DATABASE to a test database (its name must contain "test").'); process.exit(1); }
-const { db } = await import('./lib.mjs');
+const { db, devicesOf } = await import('./lib.mjs');
+import { connect } from 'node:net';
 
 const [[p]] = await db().query("SELECT id, phone, email FROM professionals WHERE kind = 'nurse' AND active = 1 ORDER BY id LIMIT 1");
 const [[oldLink]] = await db().query('SELECT * FROM nurse_app_links WHERE nurse_id = ?', [p.id]);
@@ -79,19 +80,30 @@ try {
   for (let i = 0; i < 20 && !photo; i++) { await new Promise((r) => setTimeout(r, 200)); [{ photo }] = await newNurses(); }
   assert.match(photo ?? '', /^assets\/uploads\/pro-[a-f0-9]{12}\.png$/); assert.ok(existsSync(join(MAIN_DIR, photo))); ok('... and her photo copied into the main app');
   assert.equal((await link(NEW_OK, NEW_MOBILE)).nurse?.nurseId, nn.id); assert.equal((await newNurses()).length, 1); ok('signing in again adds no second record');
+  await db().query('UPDATE professionals SET active = 0 WHERE id = ?', [nn.id]);
+  assert.equal((await link(NEW_OK, NEW_MOBILE)).status, 403); assert.equal((await newNurses()).length, 1); ok('a nurse made inactive is refused and not added again');
   const good = await link('approved');
   assert.equal(good.nurse?.nurseId, p.id); ok('approved, mobile and email match (any format or case): signed in');
   const visits = await fetch(`http://localhost:${PORT}/api/app/nurse/visits`, { headers: { Authorization: `Bearer ${good.nurse.token}` } });
   assert.equal(visits.status, 200); ok('her sign-in works');
+  const bad = await new Promise((done) => { const c = connect(PORT, 'localhost', () => c.write('GET //a:x HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n')); let t = ''; c.on('data', (d) => { t += d; }); c.on('close', () => done(t)); });
+  assert.match(bad, /^HTTP\/1\.1 400/); ok('a malformed address is answered 400');
+  assert.equal((await fetch(`http://localhost:${PORT}/api/app/nurse/visits`, { headers: { Authorization: `Bearer ${good.nurse.token}` } })).status, 200); ok('... and the server keeps running');
+  const PUSH = 'ExponentPushToken[link-test]';
+  await fetch(`http://localhost:${PORT}/api/app/nurse/device`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${good.nurse.token}` }, body: JSON.stringify({ pushToken: PUSH }) });
+  assert.ok((await devicesOf([p.id])).some((d) => d.token === PUSH)); ok('her phone gets notifications');
   await db().query('UPDATE professionals SET email = ? WHERE id = ?', ['changed@example.test', p.id]);
   const after = await fetch(`http://localhost:${PORT}/api/app/nurse/visits`, { headers: { Authorization: `Bearer ${good.nurse.token}` } });
   assert.equal(after.status, 401); ok('changing her email in the dashboard ends the sign-in');
+  assert.ok(!(await devicesOf([p.id])).some((d) => d.token === PUSH)); ok('... and that phone gets no more notifications');
+  assert.equal((await db().query('SELECT COUNT(*) AS n FROM nurse_devices WHERE token = ?', [PUSH]))[0][0].n, 0); ok('... and is removed');
   console.log(`\n${passed} passed`);
 } finally {
   server.kill(); fake.close(); rmSync(MAIN_DIR, { recursive: true, force: true });
   await db().query('UPDATE professionals SET phone = ?, email = ? WHERE id = ?', [p.phone, p.email, p.id]);
   await db().query('DELETE FROM nurse_app_links WHERE nurse_id = ?', [p.id]);
   await db().query("DELETE FROM nurse_signin_users WHERE signin_user_id LIKE 'link-test-%'");
+  await db().query("DELETE FROM nurse_devices WHERE token = 'ExponentPushToken[link-test]'");
   for (const x of await newNurses()) for (const t of ['nurse_app_links', 'nurse_attendance_start', 'nurse_attendance']) await db().query(`DELETE FROM ${t} WHERE nurse_id = ?`, [x.id]);
   await db().query('DELETE FROM professionals WHERE email = ?', [NEW_EMAIL]);
   if (oldLink) await db().query('INSERT INTO nurse_app_links (nurse_id, state, linked_at) VALUES (?,?,?)', [oldLink.nurse_id, oldLink.state, oldLink.linked_at]);

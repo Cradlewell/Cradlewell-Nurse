@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db } from './lib.mjs';
+import { db, devicesOf } from './lib.mjs';
 import { push } from './visits.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -22,6 +22,10 @@ export const FIELDS = { fullName: 'Full name', email: 'Email', gender: 'Gender',
   specialization: 'Specialization', experience: 'Experience (years)', address: 'Address' };
 const MAX = { fullName: 80, email: 120, gender: 10, dob: 10, qualification: 80, specialization: 80, experience: 2, address: 300 };
 const clean = (v, n) => String(v ?? '').trim().replace(/[ \t]+/g, ' ').slice(0, n);
+// A photo or document path on the sign-in server ("/uploads/..." or a full link there), else '': the admin's browser opens
+// these, so a link to any other site must never get in.
+const onBackend = (p) => (/^\/(?!\/)/.test(p) || p.startsWith(`${NURSE_BACKEND}/`) ? p : '');
+const prevPath = (v) => onBackend(clean(v, 300));
 function fields(x) {
   const out = {};
   for (const k of Object.keys(FIELDS)) out[k] = clean(x?.[k], MAX[k]);
@@ -66,7 +70,8 @@ export function decode(file, allowed, maxMb, what) {
 }
 
 const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
-const backend = (p) => (/^https?:\/\//.test(p) ? p : NURSE_BACKEND + p);
+// Older rows too: only a "/..." path or a link on the sign-in server, anything else dropped.
+const backend = (p) => (onBackend(String(p ?? '')) ? (/^https?:\/\//.test(p) ? p : NURSE_BACKEND + p) : null);
 function out(r, fileUrl) {
   const before = parse(r.before_json, {}), after = parse(r.after_json, {});
   const photo = parse(r.photo, null), documents = parse(r.documents, null);
@@ -105,8 +110,8 @@ export async function myChange(nurseId) {
 export async function sendChange(nurseId, body, now) {
   const after = fields(body?.after?.fields), before = await known(nurseId, fields(body?.before?.fields));
   checkFields(after);
-  const prevPhoto = clean(body?.before?.photo, 300) || null;
-  const prevDocs = (Array.isArray(body?.before?.documents) ? body.before.documents : []).slice(0, 10).map((p) => clean(p, 300)).filter(Boolean);
+  const prevPhoto = prevPath(body?.before?.photo) || null;
+  const prevDocs = (Array.isArray(body?.before?.documents) ? body.before.documents : []).slice(0, 10).map(prevPath).filter(Boolean);
   const photo = body?.photo ? decode(body.photo, ['jpg', 'png', 'webp'], 5, 'photo') : null;
   const docsIn = Array.isArray(body?.documents) && body.documents.length ? body.documents : null;
   const keep = Array.isArray(body?.after?.keep) ? [...new Set(body.after.keep.map((p) => clean(p, 300)))].filter((p) => prevDocs.includes(p)) : prevDocs;
@@ -150,7 +155,7 @@ export async function changeDocuments(nurseId, body, now) {
   if (cur?.status === 'approved') throw fail(409, 'Your approved changes are still being saved. Open your profile again in a moment.');
   const pending = cur?.status === 'pending' ? cur : null;
   const list = (v, n) => (Array.isArray(v) ? v : []).slice(0, n).map((p) => clean(p, 300)).filter(Boolean);
-  const before = pending ? parse(pending.before_json, {}) : { fields: fields(body?.before?.fields), photo: clean(body?.before?.photo, 300) || null, documents: list(body?.before?.documents, 10) };
+  const before = pending ? parse(pending.before_json, {}) : { fields: fields(body?.before?.fields), photo: prevPath(body?.before?.photo) || null, documents: list(body?.before?.documents, 10).map(onBackend).filter(Boolean) };
   const after = pending ? parse(pending.after_json, {}) : { fields: before.fields };
   const had = before.documents ?? [];
   const rows = pending ? parse(pending.documents, null) : null;
@@ -259,7 +264,7 @@ export async function decideChange(body, now) {
   if (u.affectedRows !== 1) throw fail(409, 'This request was already answered or replaced by newer changes.');
   const [[r]] = await db().query('SELECT * FROM nurse_profile_changes WHERE id = ?', [id]);
   try {
-    const [devices] = await db().query('SELECT token FROM nurse_devices WHERE nurse_id = ?', [r.nurse_id]);
+    const devices = await devicesOf([r.nurse_id]);
     if (devices.length) await push(devices.map((d) => ({ to: d.token, sound: 'default', channelId: 'default', priority: 'high',
       title: status === 'approved' ? 'Profile changes approved' : 'Profile changes not approved',
       body: status === 'approved' ? 'Open the app to finish updating your profile.'

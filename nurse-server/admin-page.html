@@ -167,6 +167,15 @@
   table.lv tr.more td { background: var(--brand-tint); padding: 12px 14px; } table.lv tr.more .warn { margin: 0 0 8px; }
   table.lv .clash { color: #7A5513; font-size: 12.5px; font-weight: 600; margin-top: 4px; display: block; }
   input[type="date"], input[type="month"] { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .card-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+  .filter { min-height: 40px; margin-left: auto; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
+  .ed-card { padding-bottom: 6px; }
+  .ed-card .chg { border: 0; border-bottom: 1px solid var(--line-2); border-radius: 0; margin: 0; box-shadow: none; }
+  .ed-card .chg.pending { background: var(--wait-soft); }
+  .ed-card .chg-row { padding: 12px 10px; }
+  .chg-head { display: grid; grid-template-columns: minmax(160px, 1.2fr) 2fr 150px 24px; gap: 14px; padding: 0 10px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; }
+  .chg-head > :nth-child(3) { justify-self: end; }
+  @media (max-width: 640px) { .chg-head { display: none; } }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
   .chip { min-height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 14px; }
   .chip[aria-pressed="true"] { background: var(--brand-soft); border-color: #BFC9E6; color: var(--brand-ink); font-weight: 600; }
@@ -201,12 +210,13 @@
 
   /* Attendance month grid: a row per nurse, a column per day (P / A / L), present total at the end */
   table.mon { table-layout: fixed; width: 100%; min-width: 1000px; font-size: 13px; } /* every day column the same width */
-  table.mon th.nm { width: 150px; } table.mon th.tot { width: 76px; }
+  table.mon th.id { width: 80px; } table.mon th.nm { width: 140px; } table.mon th.tot { width: 76px; }
+  table.mon .id { position: sticky; left: 0; z-index: 1; background: var(--card); text-align: left; padding: 8px 10px 8px 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   table.mon th, table.mon td { padding: 8px 0; text-align: center; border-bottom: 1px solid var(--line-2); }
   table.mon th { font-size: 12.5px; color: var(--ink); border-bottom: 1px solid var(--line); }
   table.mon th small { display: block; font-size: 11px; font-weight: 500; color: var(--faint); }
   table.mon th.today { color: var(--brand-ink); } table.mon th.today small { color: var(--brand); }
-  table.mon .nm { position: sticky; left: 0; z-index: 1; background: var(--card); text-align: left; padding: 8px 12px 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  table.mon .nm { position: sticky; left: 80px; z-index: 1; background: var(--card); text-align: left; padding: 8px 12px 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   table.mon td.nm b { font-weight: 600; } table.mon td.nm small { display: block; color: var(--muted); font-size: 12px; }
   table.mon .tot { position: sticky; right: 0; z-index: 1; background: var(--card); padding: 8px 0 8px 14px; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
   table.mon th.tot { font-size: 12.5px; }
@@ -217,13 +227,18 @@
   .mon-key .d { width: 22px; height: 22px; font-size: 11px; } .mon-key .d:not(:first-child) { margin-left: 10px; }
 
   .doc-tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; } .doc-tag.new { background: var(--present-soft); color: #1E6B2A; } .doc-tag.removed { background: var(--absent-soft); color: #94403B; }
-  dialog { border: 0; border-radius: 18px; padding: 22px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(37,35,50,.2); }
+  dialog { color-scheme: light; accent-color: var(--brand); background: #fff; color: var(--ink); border: 0; border-radius: 18px; padding: 22px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(37,35,50,.2); }
   dialog::backdrop { background: rgba(37,35,50,.35); }
   dialog h2 { margin-bottom: 6px; } dialog p { margin: 0 0 14px; color: var(--muted); }
   dialog textarea { width: 100%; min-height: 90px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; resize: vertical; }
   dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   dialog .range { display: flex; gap: 10px; margin-bottom: 12px; } dialog .range label, dialog .lab { flex: 1; display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
   dialog input[type=date] { display: block; width: 100%; margin-top: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; color: inherit; }
+  dialog input[type=time] { background: #fff; display: block; width: 100%; margin-top: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; color: inherit; }
+  dialog input[type=time]:disabled { opacity: .5; }
+  .att-pick { display: flex; gap: 24px; } .att-pick > label { display: flex; align-items: center; gap: 8px; font-weight: 600; min-height: 42px; }
+  table.mon .cell { border: 0; background: none; cursor: pointer; min-width: 30px; min-height: 30px; border-radius: 8px; padding: 0; font: inherit; }
+  table.mon .cell:hover, table.mon .cell:focus-visible { background: var(--brand-tint); } table.mon .cell .plus { color: var(--faint); font-size: 15px; }
   dialog .err { color: #C62828; margin: 8px 0 0; min-height: 0; } dialog .err:empty { display: none; }
 
   @media (max-width: 1100px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid2 { grid-template-columns: 1fr; } }
@@ -249,6 +264,37 @@
   body.embed .app { display: block; padding: 0 4px; }
   body.embed aside, body.embed header.top, body.embed .head h1 { display: none; } /* the main admin's header names the page */
   body.embed .list-page:not([hidden]) { min-height: calc(100vh - 50px); }
+  body.embed #leave .head, body.embed #edits .head { display: none; } /* only the hidden title is left in them */
+
+  /* Leave requests */
+  table.lv td { vertical-align: middle; padding-top: 14px; padding-bottom: 14px; }
+  table.lv .who { display: flex; align-items: center; gap: 10px; } table.lv .who b { display: block; }
+  .ltype { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 99px; white-space: nowrap; background: var(--brand-soft); color: var(--brand-ink); }
+  .ltype.sick { background: var(--absent-soft); color: #94403B; } .ltype.emergency { background: var(--wait-soft); color: #7A5513; }
+  table.lv .why-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  table.lv .acts { flex-direction: row; align-items: center; justify-content: flex-end; min-width: 0; }
+  .chev-btn { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--muted); display: grid; place-items: center; cursor: pointer; flex: none; }
+  .chev-btn:hover { background: var(--brand-tint); color: var(--brand-ink); }
+  .chev-btn svg { transform: rotate(90deg); transition: transform .15s; } .chev-btn[aria-expanded="true"] svg { transform: rotate(-90deg); }
+  table.lv tr.open td { border-bottom-color: transparent; }
+  table.lv tr.more td { background: none; padding: 0 0 16px; }
+  .lv-det { border: 1px solid var(--line); border-radius: 14px; background: var(--brand-tint); padding: 16px 18px; }
+  .lv-det-h { display: flex; align-items: center; margin-bottom: 10px; } .lv-det-h h3 { margin: 0; font-size: 16px; color: var(--ink); font-weight: 700; }
+  .lv-det-h .icon-btn { width: 32px; height: 32px; font-size: 22px; line-height: 1; }
+  .lv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 24px; margin: 0; }
+  .lv-grid dt { color: var(--muted); font-size: 13px; } .lv-grid dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+  .lv-foot { margin: 14px 0 0; color: var(--faint); font-size: 12.5px; } .lv-cancel { margin-top: 12px; }
+  .lv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 760px) { .lv-grid { grid-template-columns: 1fr 1fr; } }
+  .clash-box { margin-top: 16px; border: 1px solid #F1DFB8; background: var(--wait-soft); border-radius: 12px; padding: 14px; color: #5E4210; }
+  .clash-h { display: flex; gap: 12px; align-items: flex-start; } .clash-h b { display: block; font-size: 14.5px; } .clash-h span { font-size: 13.5px; }
+  .clash-ic { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: var(--wait); display: grid; place-items: center; flex: none; }
+  .clash-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+  .clash-list li { display: flex; align-items: center; gap: 16px; background: #fff; border-radius: 10px; padding: 8px 12px; color: var(--ink); font-size: 14px; }
+  .clash-day { width: 64px; flex: none; text-align: center; border-right: 1px solid var(--line-2); padding-right: 12px; }
+  .clash-day b { display: block; font-size: 17px; line-height: 1.1; } .clash-day small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .clash-time { font-weight: 600; min-width: 170px; } .clash-fam { color: var(--muted); }
+  .clash-list li.clash-more { justify-content: center; color: var(--muted); }
 </style></head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -331,30 +377,34 @@
         <div class="toolbar"><input type="month" id="at-month" aria-label="Month"></div></div>
       <div class="card">
         <div class="scroll"><table class="mon" id="at-table"></table></div>
-        <p class="mon-key"><span class="d P">P</span> Present <span class="d A">A</span> Absent <span class="d L">L</span> On leave
-          <span class="d W">–</span> Weekly off · blank: upcoming, or before she started on the nurse app</p>
+        <p class="mon-key"><span class="d P">P</span> Present <span class="d A">A</span> Absent <span class="d L">L</span> On leave</p>
         <nav class="pages" id="at-pages" aria-label="Pages"></nav>
       </div>
     </section>
 
     <section id="leave" class="list-page" hidden>
-      <div class="head"><div><h1>Leave requests</h1><p class="sub">Nurses ask for leave in the nurse app. Approved leave goes to the Cradlewell dashboard, and she needs no attendance on those days.</p></div>
-        <div class="toolbar"><label class="sr" for="lv-search">Search leave requests</label><input type="search" id="lv-search" class="search" placeholder="Search nurse, phone or reason" autocomplete="off"></div></div>
+      <div class="head"><div><h1>Leave requests</h1></div>
+        </div>
       <div class="card">
-        <div class="chips" id="lv-chips" role="group" aria-label="Show"></div>
+        <div class="card-tools"><label class="sr" for="lv-search">Search leave requests</label><input type="search" id="lv-search" class="search" placeholder="Search nurse, phone or reason" autocomplete="off">
+          <label class="sr" for="lv-filter">Show</label><select id="lv-filter" class="filter"></select></div>
         <div class="scroll"><table class="lv">
-          <thead><tr><th>Nurse</th><th>Leave type</th><th>Leave period</th><th>Duration</th><th>Leave reason</th><th>Status</th><th>Action</th></tr></thead>
+          <thead><tr><th>Nurse</th><th>Leave type</th><th>Dates</th><th>Leave reason</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
           <tbody id="lv-rows"></tbody></table></div>
         <nav class="pages" id="lv-pages" aria-label="Pages"></nav>
       </div>
     </section>
 
     <section id="edits" class="list-page" hidden>
-      <div class="head"><div><h1>Profile edits</h1><p class="sub">Changes nurses make to their profile. Nothing changes on her profile until you approve; if you reject, it stays as it is.</p></div>
-        <div class="toolbar"><label class="sr" for="ed-search">Search profile edits</label><input type="search" id="ed-search" class="search" placeholder="Search nurse, phone or detail" autocomplete="off"></div></div>
-      <div class="chips" id="ed-chips" role="group" aria-label="Show"></div>
-      <div id="ed-list"></div>
-      <nav class="pages" id="ed-pages" aria-label="Pages"></nav>
+      <div class="head"><div><h1>Profile edits</h1></div>
+        </div>
+      <div class="card ed-card">
+        <div class="card-tools"><label class="sr" for="ed-search">Search profile edits</label><input type="search" id="ed-search" class="search" placeholder="Search nurse, phone or detail" autocomplete="off">
+          <label class="sr" for="ed-filter">Show</label><select id="ed-filter" class="filter"></select></div>
+        <div class="chg-head" aria-hidden="true"><span>Nurse</span><span>Changes</span><span>Status</span><span></span></div>
+        <div id="ed-list"></div>
+        <nav class="pages" id="ed-pages" aria-label="Pages"></nav>
+      </div>
     </section>
 
   </main>
@@ -371,6 +421,19 @@
 </dialog>
 
 <!-- Cancel leave: which days to remove (from - to) and why; the nurse sees the reason on her leave card. -->
+<dialog id="adlg">
+  <form method="dialog" id="adlg-form" novalidate>
+    <h2>Attendance</h2>
+    <p id="adlg-text"></p>
+    <div class="att-pick">
+      <label><input type="radio" name="adlg-s" id="adlg-present"> Present</label>
+      <label><input type="radio" name="adlg-s" id="adlg-absent"> Absent</label>
+    </div>
+    <p class="err" id="adlg-err" role="alert"></p>
+    <div class="actions"><button class="btn" value="cancel" type="submit" formnovalidate>Cancel</button><button class="btn primary" value="ok" type="submit" id="adlg-ok">Save</button></div>
+  </form>
+</dialog>
+
 <dialog id="cdlg">
   <form method="dialog" id="cdlg-form" novalidate>
     <h2>Cancel leave</h2>
@@ -621,20 +684,25 @@ function renderMonth() {
   const d = monData; if (!d) return;
   const [y, m] = parts(d.month), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   $('at-sub').textContent = MONTH[m - 1] + ' ' + y + ' · ' + d.nurses.length + ' nurse' + (d.nurses.length === 1 ? '' : 's');
-  const head = el('tr'); head.append(el('th', 'nm', 'Nurse'));
+  const head = el('tr'); head.append(el('th', 'id', 'ID'), el('th', 'nm', 'Name'));
   for (let i = 1; i <= last; i++) {
     const th = el('th', d.month + '-' + String(i).padStart(2, '0') === d.now.date ? 'today' : null, String(i));
     th.append(el('small', null, WEEK[new Date(Date.UTC(y, m - 1, i)).getUTCDay()].slice(0, 2))); head.append(th);
   }
   head.append(el('th', 'tot', 'Present'));
   const thead = el('thead'), tbody = el('tbody'); thead.append(head);
-  if (!d.nurses.length) { const td = el('td', 'empty big', 'No active nurses in the Cradlewell dashboard.'); td.colSpan = last + 2; const tr = el('tr'); tr.append(td); tbody.append(tr); }
+  if (!d.nurses.length) { const td = el('td', 'empty big', 'No active nurses in the Cradlewell dashboard.'); td.colSpan = last + 3; const tr = el('tr'); tr.append(td); tbody.append(tr); }
   for (const x of paged('at', d.nurses, renderMonth)) {
-    const tr = el('tr'), nm = el('td', 'nm'); nm.append(el('b', null, x.name)); if (x.phone) nm.append(el('small', null, x.phone)); tr.append(nm);
+    const tr = el('tr'), nm = el('td', 'nm'); nm.append(el('b', null, x.name)); tr.append(el('td', 'id', x.staffId || '–'), nm);
     x.days.forEach((s, i) => {
       const td = el('td'), c = CODE[s];
       td.title = dshort(d.month + '-' + String(i + 1).padStart(2, '0')) + ': ' + attLabel(x, s);
-      if (c) td.append(el('span', 'd ' + (s === 'off' ? 'W' : c), c));
+      const date = d.month + '-' + String(i + 1).padStart(2, '0');
+      if (['present', 'absent', 'pending', 'none'].includes(s) && date <= d.now.date) { // she can be marked present or absent
+        const b = el('button', 'cell'); b.type = 'button'; b.setAttribute('aria-label', 'Change attendance on ' + dshort(date));
+        b.append(c ? el('span', 'd ' + c, c) : el('span', 'plus', '+'));
+        b.onclick = () => editDay(x, date, s, x.times?.[i]); td.append(b);
+      } else if (c) td.append(el('span', 'd ' + (s === 'off' ? 'W' : c), c));
       tr.append(td);
     });
     tr.append(el('td', 'tot', String(x.counts.present)));
@@ -643,6 +711,20 @@ function renderMonth() {
   $('at-table').replaceChildren(thead, tbody);
 }
 $('at-month').onchange = () => { pageNo.at = 1; loadMonth(); };
+// Add a missed attendance, mark a day absent, or change it. Only attendance changes, never her visits.
+function editDay(x, date, status, time) {
+  const dlg = $('adlg'), pr = $('adlg-present'), ab = $('adlg-absent'), err = $('adlg-err');
+  $('adlg-text').textContent = x.name + ' · ' + dshort(date);
+  pr.checked = status !== 'present'; ab.checked = status === 'present'; err.textContent = '';
+  $('adlg-form').onsubmit = (e) => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault(); $('adlg-ok').disabled = true;
+    post('/api/admin/attendance', { nurseId: x.id, date, status: pr.checked ? 'present' : 'absent' })
+      .then(() => { dlg.close(); loadMonth(); loadToday(); }, (e2) => { err.textContent = e2.message; })
+      .finally(() => { $('adlg-ok').disabled = false; });
+  };
+  dlg.showModal();
+}
 
 // --- nurses ---------------------------------------------------------------------------------------------------------------
 let nuData = null;
@@ -693,13 +775,21 @@ function decideButtons(path, id, okText, reload) {
 // Visits still assigned to her on her leave days: cover must be planned in the Cradlewell dashboard.
 function clashBox(l) {
   if (!l.conflicts?.length) return null;
-  const n = l.conflicts.length, box = el('div', 'warn');
-  box.append(el('b', null, (l.status === 'pending' ? 'Clashes with ' : 'Cover needed for ') + n + ' visit' + (n > 1 ? 's' : '') + ' assigned to her'));
-  box.append(el('span', null, l.status === 'pending' ? 'If you approve, plan cover for these in the Cradlewell dashboard.' : 'Assign another nurse to these in the Cradlewell dashboard.'));
-  const ul = el('ul');
-  for (const v of l.conflicts.slice(0, 5)) ul.append(el('li', null, dshort(v.date) + ', ' + t12(v.start) + ' – ' + t12(v.end) + ' · ' + v.family));
-  if (n > 5) ul.append(el('li', null, 'and ' + (n - 5) + ' more'));
-  box.append(ul);
+  const n = l.conflicts.length, box = el('div', 'clash-box'), head = el('div', 'clash-h'), txt = el('div');
+  txt.append(el('b', null, (l.status === 'pending' ? 'Clashes with ' : 'Cover needed for ') + n + ' visit' + (n > 1 ? 's' : '') + ' assigned to her'),
+    el('span', null, l.status === 'pending' ? 'If you approve, plan a backup nurse for these in the Cradlewell dashboard.' : 'Assign another nurse to these in the Cradlewell dashboard.'));
+  const ic = el('div', 'clash-ic'); ic.append(icon('clock'));
+  head.append(ic, txt);
+  // One row per visit: the day, the time and the family.
+  const ul = el('ul', 'clash-list');
+  for (const v of l.conflicts.slice(0, 5)) {
+    const [y, m, x] = parts(v.date), li = el('li'), day = el('div', 'clash-day');
+    day.append(el('b', null, String(x)), el('small', null, MON[m - 1] + ' · ' + WEEK[new Date(Date.UTC(y, m - 1, x)).getUTCDay()].slice(0, 3)));
+    li.append(day, el('span', 'clash-time', t12(v.start) + ' – ' + t12(v.end)), el('span', 'clash-fam', v.family));
+    ul.append(li);
+  }
+  if (n > 5) ul.append(el('li', 'clash-more', 'and ' + (n - 5) + ' more'));
+  box.append(head, ul);
   return box;
 }
 // Approved leave not over yet: the admin picks the days to remove (from cancelFrom, which is today before the attendance
@@ -758,35 +848,54 @@ function renderLeave() {
   const found = lvData.filter((l) => !q || [l.nurseName, l.nursePhone, TYPE[l.type], l.reason, l.note, LSTATE[l.status], period(l)]
     .some((x) => String(x || '').toLowerCase().includes(q)));
   const kind = (l) => l.status === 'approving' ? 'pending' : l.status;
-  $('lv-chips').replaceChildren(...[['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['cancelled', 'Cancelled']].map(([k, label]) => {
-    const n = k === 'all' ? found.length : found.filter((l) => kind(l) === k).length;
-    const b = el('button', 'chip', label + ' · ' + n); b.type = 'button';
-    b.setAttribute('aria-pressed', String(k === lvFilter)); b.onclick = () => { lvFilter = k; pageNo.lv = 1; renderLeave(); }; return b;
-  }));
+  const KINDS = [['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['cancelled', 'Cancelled']];
+  const fs = $('lv-filter'); fs.replaceChildren(...KINDS.map(([k, label]) => {
+    const n = k === 'all' ? found.length : found.filter((x) => kind(x) === k).length;
+    const o = el('option', null, label + ' · ' + n); o.value = k; return o;
+  })); fs.value = lvFilter; fs.onchange = () => { lvFilter = fs.value; pageNo.lv = 1; renderLeave(); };
   const list = found.filter((l) => lvFilter === 'all' || kind(l) === lvFilter);
   if (!list.length) {
     const tr = el('tr'), td = el('td', 'empty big', q ? 'No leave requests match "' + $('lv-search').value.trim() + '".' : 'No leave requests here.');
-    td.colSpan = 7; tr.append(td); $('lv-rows').replaceChildren(tr); paged('lv', [], renderLeave); return;
+    td.colSpan = 6; tr.append(td); $('lv-rows').replaceChildren(tr); paged('lv', [], renderLeave); return;
   }
   $('lv-rows').replaceChildren(...paged('lv', list, renderLeave).flatMap((l) => {
-    const tr = el('tr');
+    const open = lvOpen.has(l.id), tr = el('tr', open ? 'open' : null);
     const cell = (...c) => { const td = el('td'); td.append(...c); return td; };
-    const why = cell(l.reason || '–'); why.className = 'why';
+    const toggle = () => { if (open) lvOpen.delete(l.id); else lvOpen.add(l.id); renderLeave(); };
+    // Nurse: initials, name and phone.
+    const who = el('div', 'who'), nm = el('div'); nm.append(el('b', null, l.nurseName), el('small', null, l.nursePhone || ''));
+    who.append(el('div', 'avatar sm', initials(l.nurseName)), nm);
+    // Leave type as a coloured chip, the days under it.
+    const days = l.days ?? 0, type = el('div');
+    type.append(el('span', 'ltype ' + l.type, TYPE[l.type] || l.type), el('small', null, days + ' day' + (days === 1 ? '' : 's')));
+    const why = cell(el('span', 'why-t', l.reason || '–')); why.className = 'why';
     if (l.conflicts?.length && (l.status === 'pending' || l.cancelFrom)) why.append(el('span', 'clash', (l.status === 'pending' ? 'Clashes with ' : 'Cover needed: ') + l.conflicts.length + ' visit' + (l.conflicts.length > 1 ? 's' : '')));
     const acts = el('div', 'acts');
     if (l.status === 'pending') { const [ok, no] = decideButtons('/api/admin/leave-requests/decide', l.id, 'Approve', loadLeave); no.classList.add('reject'); acts.append(ok, no); }
-    const open = lvOpen.has(l.id), more = el('button', 'link', open ? 'Hide details' : 'View details'); more.type = 'button';
-    more.setAttribute('aria-expanded', String(open)); more.onclick = () => { if (open) lvOpen.delete(l.id); else lvOpen.add(l.id); renderLeave(); };
+    const more = el('button', 'chev-btn'); more.type = 'button'; more.append(icon('chev'));
+    more.setAttribute('aria-expanded', String(open)); more.setAttribute('aria-label', (open ? 'Hide' : 'Show') + ' details for ' + l.nurseName); more.onclick = toggle;
     acts.append(more);
-    const days = l.days ?? 0;
-    tr.append(cell(el('b', null, l.nurseName), el('small', null, l.nursePhone || '')), cell(TYPE[l.type] || l.type), Object.assign(cell(period(l)), { className: 'when' }),
-      cell(days + ' day' + (days === 1 ? '' : 's')), why, cell(el('span', 'pill ' + l.status, LSTATE[l.status] || l.status)), cell(acts));
+    tr.append(cell(who), cell(type), Object.assign(cell(period(l)), { className: 'when' }), why, cell(el('span', 'pill ' + l.status, LSTATE[l.status] || l.status)), cell(acts));
     if (!open) return [tr];
-    const box = el('td'); box.colSpan = 7;
-    const clash = clashBox(l); if (clash) box.append(clash);
-    box.append(el('div', null, 'Asked ' + dshort(l.createdAt.slice(0, 10)) + (l.nursePhone ? ' · ' + l.nursePhone : '') + ' · weekly off days are not counted in the duration'));
-    if (l.note) box.append(el('div', null, 'Reason: ' + l.note));
-    if (l.cancelFrom) { const c = el('div'); c.style.marginTop = '8px'; c.append(cancelButton(l)); box.append(c); }
+    // Details: when she asked, her reason, and who decided, when and why.
+    const box = el('td'); box.colSpan = 6;
+    const panel = el('div', 'lv-det'), head = el('div', 'lv-det-h'), x = el('button', 'icon-btn'); x.type = 'button'; x.setAttribute('aria-label', 'Close details');
+    x.textContent = '×'; x.onclick = toggle; head.append(el('h3', null, 'Leave details'), x);
+    const grid = el('dl', 'lv-grid');
+    const item = (k, v) => { const d = el('div'); d.append(el('dt', null, k), el('dd', null, v)); grid.append(d); };
+    item('Requested on', dshort(l.createdAt.slice(0, 10)));
+    item('Leave reason', l.reason || '–');
+    const ON = { approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' }[l.status];
+    if (ON) {
+      item(ON + ' by', 'Cradlewell admin');
+      if (l.decidedAt) item(ON + ' on', dshort(String(l.decidedAt).slice(0, 10)));
+      const note = !l.note || /^Cancelled by Cradlewell admin\.?$/.test(l.note) ? 'Not recorded' : l.note;
+      if (l.status !== 'approved' || l.note) item(l.status === 'approved' ? 'Admin note' : ON === 'Rejected' ? 'Rejection reason' : 'Cancellation reason', note);
+    }
+    panel.append(head, grid);
+    const clash = clashBox(l); if (clash) panel.append(clash);
+    if (l.cancelFrom) { const c = el('div', 'lv-cancel'); c.append(cancelButton(l)); panel.append(c); }
+    box.append(panel);
     const tr2 = el('tr', 'more'); tr2.append(box);
     return [tr, tr2];
   }));
@@ -829,13 +938,12 @@ function renderEdits() {
   const q = $('ed-search').value.trim().toLowerCase();
   const found = edData.filter((x) => !q || [x.nurseName, x.nursePhone, x.note, ESTATE[x.status], ...x.changed.map((k) => ELABEL[k]),
     ...Object.values(x.before.fields), ...Object.values(x.after.fields)].some((v) => String(v || '').toLowerCase().includes(q)));
-  const kinds = [['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected']];
+  const KINDS = [['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected']];
   const kind = (x) => x.status === 'applied' ? 'approved' : x.status;
-  $('ed-chips').replaceChildren(...kinds.map(([k, label]) => {
+  const fs = $('ed-filter'); fs.replaceChildren(...KINDS.map(([k, label]) => {
     const n = k === 'all' ? found.length : found.filter((x) => kind(x) === k).length;
-    const b = el('button', 'chip', label + ' · ' + n); b.type = 'button';
-    b.setAttribute('aria-pressed', String(k === edFilter)); b.onclick = () => { edFilter = k; pageNo.ed = 1; renderEdits(); }; return b;
-  }));
+    const o = el('option', null, label + ' · ' + n); o.value = k; return o;
+  })); fs.value = edFilter; fs.onchange = () => { edFilter = fs.value; pageNo.ed = 1; renderEdits(); };
   const list = found.filter((x) => edFilter === 'all' || kind(x) === edFilter);
   if (!list.length) { $('ed-list').replaceChildren(el('p', 'empty big', q ? 'No profile edits match "' + $('ed-search').value.trim() + '".' : 'No profile changes here.')); paged('ed', [], renderEdits); return; }
   $('ed-list').replaceChildren(...paged('ed', list, renderEdits).map((x) => {
