@@ -36,6 +36,13 @@ The nurse app finds it through `EXPO_PUBLIC_CRADLEWELL_URL` in the app's `.env` 
 | `NURSE_REMIND_BEFORE_MIN` | default 30 |
 | `NURSE_ADMIN_EMAIL`, `NURSE_ADMIN_PASSWORD` | sign-in for the care team's page `/admin/login`, then `/admin` (leave and profile edit requests). Password 8 characters or more. A sign-in lasts 12 hours. |
 | `NURSE_LINK_TRUST_APP` | `1` for tests only: skips approval and may match by the mobile number the phone sends. **Never set it on the live server.** |
+| `NURSE_SSO_SECRET` | one sign-in with the main Cradlewell admin, which shows the nurse admin pages in its sidebar. **Same value as in the main app's `.env.local`.** |
+| `MAIN_ADMIN_ORIGIN` | the main admin's address, the only other site allowed to show these pages inside its own (default `http://localhost:5173`) |
+| `PUBLIC_URL` | this server's address on the live server (`https://…`): the admin cookie is then sent over HTTPS only |
+| `TRUST_PROXY` | `1` behind nginx: sign-in limits count each visitor's real address (from `X-Forwarded-For`), not nginx's |
+| `HOST` | `127.0.0.1` on the live server, so only nginx can reach it. Unset: the whole network (phones testing at home) |
+
+Going live on the prod.cradlewell.com server: [../deploy/DEPLOY.md](../deploy/DEPLOY.md).
 
 ## Test
 

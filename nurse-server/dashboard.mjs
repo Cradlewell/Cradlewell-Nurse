@@ -47,30 +47,32 @@ function visitState(v, now) {
   return 'scheduled';
 }
 
+// Visits with their family, nurse, cover and check-in/out.
+const VISITS = `SELECT s.booking_id, s.date, s.start, s.end, s.shift_type, s.nurse_id, s.original_nurse_id,
+    p.name AS nurse, op.name AS cover_name, cu.name AS family, cu.area, b.option_label, c.checked_in_at, c.checked_out_at
+  FROM nurse_shifts s LEFT JOIN professionals p ON p.id = s.nurse_id LEFT JOIN professionals op ON op.id = s.original_nurse_id
+  LEFT JOIN customers cu ON cu.id = s.customer_id LEFT JOIN bookings b ON b.id = s.booking_id
+  LEFT JOIN shift_checks c ON c.booking_id = s.booking_id AND c.date = s.date`;
+function toVisit(r, now) {
+  const v = { bookingId: r.booking_id, date: r.date, start: r.start, end: r.end, shiftType: r.shift_type,
+    nurseId: r.nurse_id, nurse: r.nurse ?? r.nurse_id, coverFor: r.cover_name ?? null,
+    family: r.family ?? 'Family', area: r.area ?? '', care: r.option_label ?? 'Newborn nursing',
+    checkedInAt: r.checked_in_at?.slice(11, 16) ?? null, checkedOutAt: r.checked_out_at?.slice(11, 16) ?? null };
+  return { ...v, state: visitState(v, now) };
+}
+
 // GET /api/admin/day?date=YYYY-MM-DD (default today): attendance of every nurse, the day's visits, and what waits.
 export async function adminDay(date, now) {
   const d = date || now.date;
   if (!isDate(d)) throw fail(400, 'date must be YYYY-MM-DD.');
   const nurses = await activeNurses();
   const st = await statuses(nurses, d, d, now);
-  const VISITS = `SELECT s.booking_id, s.date, s.start, s.end, s.shift_type, s.nurse_id, s.original_nurse_id,
-      p.name AS nurse, op.name AS cover_name, cu.name AS family, cu.area, b.option_label, c.checked_in_at, c.checked_out_at
-    FROM nurse_shifts s LEFT JOIN professionals p ON p.id = s.nurse_id LEFT JOIN professionals op ON op.id = s.original_nurse_id
-    LEFT JOIN customers cu ON cu.id = s.customer_id LEFT JOIN bookings b ON b.id = s.booking_id
-    LEFT JOIN shift_checks c ON c.booking_id = s.booking_id AND c.date = s.date`;
   const [rows] = await db().query(`${VISITS} WHERE s.date = ? ORDER BY s.start, p.name`, [d]);
   // Visits still open (checked in, not out) from the last two days, wherever the day shown is.
   const [openRows] = await db().query(`${VISITS} WHERE s.date BETWEEN ? AND ? AND c.checked_in_at IS NOT NULL AND c.checked_out_at IS NULL ORDER BY s.date, s.start`,
     [addDays(now.date, -2), now.date]);
-  const toVisit = (r) => {
-    const v = { bookingId: r.booking_id, date: r.date, start: r.start, end: r.end, shiftType: r.shift_type,
-      nurseId: r.nurse_id, nurse: r.nurse ?? r.nurse_id, coverFor: r.cover_name ?? null,
-      family: r.family ?? 'Family', area: r.area ?? '', care: r.option_label ?? 'Newborn nursing',
-      checkedInAt: r.checked_in_at?.slice(11, 16) ?? null, checkedOutAt: r.checked_out_at?.slice(11, 16) ?? null };
-    return { ...v, state: visitState(v, now) };
-  };
-  const visits = rows.map(toVisit);
-  const overdue = openRows.map(toVisit).filter((v) => v.state === 'overdue');
+  const visits = rows.map((r) => toVisit(r, now));
+  const overdue = openRows.map((r) => toVisit(r, now)).filter((v) => v.state === 'overdue');
   // Leave (waiting or approved) with visits still assigned to her on those days.
   const clash = await leaveConflicts(now);
   const [reqs] = Object.keys(clash).length ? await db().query(`SELECT r.id, r.status, r.from_date, r.to_date, p.name FROM nurse_leave_requests r
@@ -87,7 +89,8 @@ export async function adminDay(date, now) {
   };
 }
 
-// GET /api/admin/nurses?month=YYYY-MM (default this month): every active nurse with her month's attendance and visits.
+// GET /api/admin/nurses?month=YYYY-MM (default this month): every active nurse with her month's attendance (counts and
+// each day's status) and visits.
 export async function adminNurses(month, now) {
   const m = month || now.date.slice(0, 7);
   if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(m)) throw fail(400, 'month must be YYYY-MM.');
@@ -107,7 +110,17 @@ export async function adminNurses(month, now) {
         weeklyOff: [...n.off].sort().map((x) => DAYS[x]),
         today: st.get(n.id).get(now.date)?.status ?? null,
         counts: { present: c('present'), absent: c('absent'), leave: c('leave') },
+        days: days.map((x) => x.status), // day 1..last of the month, for the month grid on Attendance
         visits: Number(vis.get(n.id)?.n ?? 0), visitsDone: Number(vis.get(n.id)?.done ?? 0) };
     }),
   };
+}
+
+// GET /api/admin/visits?month=YYYY-MM (default this month): every visit of the month, for the Schedules month list.
+export async function adminVisits(month, now) {
+  const m = month || now.date.slice(0, 7);
+  if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(m)) throw fail(400, 'month must be YYYY-MM.');
+  const from = `${m}-01`, to = addDays(`${addDays(from, 31).slice(0, 7)}-01`, -1);
+  const [rows] = await db().query(`${VISITS} WHERE s.date BETWEEN ? AND ? ORDER BY s.date, s.start, p.name`, [from, to]);
+  return { now, month: m, visits: rows.map((r) => toVisit(r, now)) };
 }

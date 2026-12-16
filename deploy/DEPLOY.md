@@ -1,0 +1,154 @@
+# Putting Cradlewell live on prod.cradlewell.com
+
+The server behind `prod.cradlewell.com` (Ubuntu, nginx 1.24) already runs the nurse sign-in backend. These steps add the
+two new servers next to it, on the same machine. The existing site is not changed.
+
+| Address | What | Port on the server |
+|---|---|---|
+| `https://admin.cradlewell.com` | main Cradlewell app and its admin dashboard (repo `Cradlewell/Cradlewell-app`) | 5173 |
+| `https://nurse.cradlewell.com` | nurse server: the nurse app's API and the nurse admin pages (repo `Tenderkin/carecradle-nurse`, folder `nurse-server`) | 5180 |
+
+Both addresses must be under `cradlewell.com`: the main admin shows the nurse admin inside its page with one sign-in, and
+browsers allow that only between addresses of the same site. Other names are fine (for example `app.` and `nurse-api.`);
+change them in `nginx-cradlewell.conf` and in the settings below.
+
+## 1. DNS
+
+At the company that manages `cradlewell.com`, add two **A** records pointing at the same IP address as `prod.cradlewell.com`:
+`admin` and `nurse`. Check with `nslookup admin.cradlewell.com` before step 7.
+
+## 2. Software (once)
+
+```bash
+sudo apt update
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs mysql-server
+sudo npm install -g pm2
+node -v        # 22 or newer
+```
+
+Skip `mysql-server` if MySQL is already installed on the server.
+
+## 3. Database
+
+```bash
+sudo mysql
+CREATE USER 'cradlewell'@'localhost' IDENTIFIED BY '<a long random password>';
+CREATE DATABASE cradlewell CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+GRANT ALL ON cradlewell.* TO 'cradlewell'@'localhost';
+```
+
+**Your data:** on first start, the main app fills an empty database with demo nurses and families. To start with the
+data you have on your PC instead, copy it before step 6:
+
+```bash
+# on the PC (MySQL on port 3307)
+mysqldump -h 127.0.0.1 -P 3307 -u root cradlewell > cradlewell.sql
+# on the server
+mysql -u cradlewell -p cradlewell < cradlewell.sql
+```
+
+## 4. Code
+
+```bash
+sudo mkdir -p /srv && sudo chown $USER /srv && cd /srv
+git clone https://github.com/Cradlewell/Cradlewell-app.git cradlewell
+git clone https://github.com/Tenderkin/carecradle-nurse.git
+cd /srv/cradlewell && npm ci --omit=dev
+cd /srv/carecradle-nurse/nurse-server && npm ci --omit=dev
+```
+
+## 5. Settings
+
+Each server reads its own `.env.local`. Create them on the server only; never commit them. Make new secrets for live
+(`openssl rand -base64 32`); do not copy the ones from the PC, except where a row says "same as".
+
+`/srv/cradlewell/.env.local`
+
+```
+PUBLIC_URL=https://admin.cradlewell.com
+TRUST_PROXY=1
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_USER=cradlewell
+MYSQL_PASSWORD=<from step 3>
+MYSQL_DATABASE=cradlewell
+ADMIN_EMAIL=<the care team's admin email>
+ADMIN_PASSWORD=<a strong password>
+VISIT_CODE_SECRET=<new secret A>
+NURSE_SSO_SECRET=<new secret B>
+NURSE_ADMIN_URL=https://nurse.cradlewell.com
+```
+
+Plus the app's other settings you use on the PC (payments, Cal.com, mail, Google). Do **not** set
+`NURSE_LINK_TRUST_APP` on the live server.
+
+`/srv/carecradle-nurse/nurse-server/.env.local`
+
+```
+PUBLIC_URL=https://nurse.cradlewell.com
+TRUST_PROXY=1
+HOST=127.0.0.1
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_USER=cradlewell
+MYSQL_PASSWORD=<from step 3>
+MYSQL_DATABASE=cradlewell
+VISIT_CODE_SECRET=<same as secret A>
+NURSE_SSO_SECRET=<same as secret B>
+MAIN_ADMIN_ORIGIN=https://admin.cradlewell.com
+NURSE_ADMIN_EMAIL=<email for the nurse admin's own sign-in page>
+NURSE_ADMIN_PASSWORD=<a strong password, 8 characters or more>
+```
+
+`NURSE_TOKEN_SECRET` is made on first start. `NURSE_BACKEND_URL` stays at its default, `https://prod.cradlewell.com`.
+
+```bash
+chmod 600 /srv/cradlewell/.env.local /srv/carecradle-nurse/nurse-server/.env.local
+```
+
+## 6. Start both servers
+
+```bash
+cd /srv/carecradle-nurse
+pm2 start deploy/ecosystem.config.cjs
+pm2 save
+pm2 startup          # prints one command: run it, so both start again after a reboot
+pm2 logs --lines 30  # both should say they are running, without errors
+```
+
+## 7. nginx and HTTPS
+
+```bash
+sudo cp /srv/carecradle-nurse/deploy/nginx-cradlewell.conf /etc/nginx/sites-available/cradlewell-apps
+sudo ln -s /etc/nginx/sites-available/cradlewell-apps /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo apt install -y certbot python3-certbot-nginx     # skip if prod.cradlewell.com already uses certbot
+sudo certbot --nginx -d admin.cradlewell.com -d nurse.cradlewell.com
+```
+
+## 8. Firewall
+
+Only nginx should be reachable from outside; ports 5173, 5180 and 3306 stay closed.
+
+```bash
+sudo ufw status      # if active, it should allow only OpenSSH and 'Nginx Full'
+```
+
+## 9. Check
+
+- `https://nurse.cradlewell.com` shows "Cradlewell Nurse server · Running".
+- `https://admin.cradlewell.com/admin`: sign in, open **Nurse app → Attendance** in the sidebar. The nurse pages show
+  without a second sign-in.
+
+## 10. The nurse app on phones
+
+In the nurse app's `.env`: `EXPO_PUBLIC_CRADLEWELL_URL=https://nurse.cradlewell.com`. Then build a new version with EAS
+and give it to the nurses. Versions built before this keep talking to the PC.
+
+## Updating later
+
+```bash
+cd /srv/carecradle-nurse && git pull && (cd nurse-server && npm ci --omit=dev) && pm2 restart cradlewell-nurse
+cd /srv/cradlewell && git pull && npm ci --omit=dev && pm2 restart cradlewell
+```

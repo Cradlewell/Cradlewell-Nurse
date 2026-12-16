@@ -26,8 +26,10 @@ const sign = (exp) => {
 };
 export function sessionCookie() {
   const exp = Date.now() + SESSION_HOURS * 3600e3;
-  return `${COOKIE}=${exp}.${sign(exp)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}`;
+  return `${COOKIE}=${exp}.${sign(exp)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}${secure()}`;
 }
+// On HTTPS (PUBLIC_URL https://…, the live server) the browser never sends the admin cookie over plain HTTP.
+const secure = () => (/^https:/i.test(process.env.PUBLIC_URL ?? '') ? '; Secure' : '');
 export const signOutCookie = `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
 function sessionOk(req) {
   const v = (req.headers.cookie ?? '').split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) ?? '';
@@ -41,6 +43,23 @@ function basicOk(req) {
   return pair.includes(':') && rightLogin(pair.slice(0, pair.indexOf(':')), pair.slice(pair.indexOf(':') + 1));
 }
 export const signedIn = (req) => { settings(); return sessionOk(req) || basicOk(req); };
+
+// One sign-in with the main Cradlewell admin dashboard, which shows this one inside its page. Its server, for an admin
+// signed in there, makes a pass signed with NURSE_SSO_SECRET (the same in both .env.local files): "<expiry s>.<nonce>.<sig>",
+// good for 60 seconds and once. GET /admin/sso?t=<pass> turns a right pass into this server's session cookie.
+const usedPasses = new Map(); // pass -> expiry (s)
+export function passOk(pass) {
+  const secret = process.env.NURSE_SSO_SECRET ?? '';
+  const m = /^(\d+)\.([\w-]+)\.([\w-]+)$/.exec(pass ?? '');
+  const t = Math.floor(Date.now() / 1000);
+  if (secret.length < 16 || !m || Number(m[1]) < t || Number(m[1]) > t + 120 || usedPasses.has(pass)) return false;
+  if (!same(m[3], createHmac('sha256', secret).update(`nurse-admin.${m[1]}.${m[2]}`).digest('base64url'))) return false;
+  for (const [k, exp] of usedPasses) if (exp < t) usedPasses.delete(k);
+  usedPasses.set(pass, Number(m[1]));
+  return true;
+}
+// Who may show the admin pages inside their own page: this server and the main admin (MAIN_ADMIN_ORIGIN).
+export const frameAncestors = () => `'self' ${process.env.MAIN_ADMIN_ORIGIN || 'http://localhost:5173'}`;
 
 // POSTs must also carry X-Admin: 1, which another website cannot add (no CORS for it), so a page elsewhere cannot use
 // the admin's session to approve anything.

@@ -37,9 +37,9 @@ import { db, setup, now, mobile10, nurseKey, nurseToken, nurseClaim, nurseTokenV
 import { nurseVisits, nurseMonth, verifyPin, alertPass, validPushToken, testPushes } from './visits.mjs';
 import { attendanceMonth, markAttendance, absentPass, startAttendance, myLeaves, applyLeave, allLeaveRequests, decideLeave, cancelLeave, syncLeaves, attendanceReminderPass, finishApprovals, weeklyOff, takenLeave } from './attendance.mjs';
 import { myChange, sendChange, changeDocuments, changeApplied, changeFile, allChanges, decideChange } from './profile-edit.mjs';
-import { adminDay, adminNurses } from './dashboard.mjs';
+import { adminDay, adminNurses, adminVisits } from './dashboard.mjs';
 import { trackingState, saveLocation, chatList, chatRead, chatSend, chatSendFile, chatFile, chatEdit, chatDelete, chatPin, chatExpirePass } from './live.mjs';
-import { adminOnly, signedIn, rightLogin, sessionCookie, signOutCookie, ADMIN_PAGE, LOGIN_PAGE } from './admin.mjs';
+import { adminOnly, signedIn, rightLogin, sessionCookie, signOutCookie, passOk, frameAncestors, ADMIN_PAGE, LOGIN_PAGE } from './admin.mjs';
 
 const PORT = Number(process.env.PORT || 5180);
 const FAVICON = readFileSync(new URL('./favicon.png', import.meta.url));
@@ -56,6 +56,11 @@ async function nurseOnly(req) {
   }
   throw fail(401, 'Please sign in again.');
 }
+
+// The visitor's address. Behind nginx on the live server (TRUST_PROXY=1) every request comes from nginx itself, so its
+// X-Forwarded-For says who it is: the last entry, the one nginx added (the ones before it the visitor can make up).
+const clientIp = (req) => (process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim() : '')
+  || req.socket.remoteAddress || '';
 
 // Sign-in attempts per address: 30 an hour (a nurse sign-in that worked is taken off again).
 const hits = new Map();
@@ -155,7 +160,7 @@ async function copyPhoto(nurseId, image) {
 // her mobile number and email are those of one active nurse in the Cradlewell dashboard and her account is approved there.
 // 403 while she waits for approval; 404 when nothing matches.
 async function link(req, body) {
-  rateLimit(req.socket.remoteAddress ?? '');
+  rateLimit(clientIp(req));
   const token = String(body?.token ?? '');
   if (!token || token.length > 4000) throw fail(400, 'token is required.');
   let r;
@@ -213,7 +218,7 @@ async function link(req, body) {
   if (state !== 'approved') throw fail(403, 'Your account is waiting for approval. You can use the app once Cradlewell admin approves it.');
   await startAttendance(n.id, now());
   if (!n.photo && pr.image) copyPhoto(n.id, pr.image); // not awaited: sign-in does not wait for the photo
-  hits.get(req.socket.remoteAddress ?? '')?.pop(); // a sign-in that worked is not a try against the limit
+  hits.get(clientIp(req))?.pop(); // a sign-in that worked is not a try against the limit
   return { nurse: { nurseId: n.id, name: n.name, token: nurseToken(n.id, nurseKey(n)) } };
 }
 
@@ -295,7 +300,7 @@ const routes = {
   // The care team (page /admin, signed in on /admin/login)
   'POST /api/admin/login': async ({ req, res, body }) => {
     if (req.headers['x-admin'] !== '1') throw fail(403, 'Not allowed.');
-    rateLimit(`admin:${req.socket.remoteAddress ?? ''}`);
+    rateLimit(`admin:${clientIp(req)}`);
     if (!rightLogin(body?.email, body?.password)) throw fail(401, 'The email or password is not right.');
     res.setHeader('Set-Cookie', sessionCookie());
     return { ok: true };
@@ -307,6 +312,7 @@ const routes = {
   },
   'GET /api/admin/day': async ({ req, query }) => { adminOnly(req); return adminDay(query.get('date'), now()); },
   'GET /api/admin/nurses': async ({ req, query }) => { adminOnly(req); return adminNurses(query.get('month'), now()); },
+  'GET /api/admin/visits': async ({ req, query }) => { adminOnly(req); return adminVisits(query.get('month'), now()); },
   'GET /api/admin/leave-requests': async ({ req }) => { adminOnly(req); return { leaves: await allLeaveRequests(now()) }; },
   'POST /api/admin/leave-requests/decide': async ({ req, body }) => { adminOnly(req, true); return decideLeave(body, now()); },
   'POST /api/admin/leave-requests/cancel': async ({ req, body }) => { adminOnly(req, true); return cancelLeave(body, now()); },
@@ -353,8 +359,9 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const started = Date.now();
   res.on('finish', () => console.log(`${new Date().toTimeString().slice(0, 8)} ${req.method} ${url.pathname} ${res.statusCode} ${Date.now() - started}ms`));
+  // Admin pages: only this server and the main Cradlewell admin may show them inside a page.
   const page = (html) => {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': `frame-ancestors ${frameAncestors()}` });
     res.end(html);
   };
   const go = (to) => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); };
@@ -386,6 +393,13 @@ ${ready ? '<a href="/admin" style="display:block;text-align:center;background:#3
     : '<p style="margin:0;background:#FFEFC8;color:#5A3B00;padding:12px 14px;border-radius:12px">To open the requests page, set NURSE_ADMIN_PASSWORD (8 characters or more) in nurse-server/.env.local and restart the server.</p>'}
 </main></body>`);
   }
+  // From the main Cradlewell admin: its one-time pass signs this browser in, then the dashboard opens (embed: no own menu).
+  if (req.method === 'GET' && url.pathname === '/admin/sso') {
+    let ok = false;
+    try { ok = passOk(url.searchParams.get('t')); if (ok) res.setHeader('Set-Cookie', sessionCookie()); } catch (e) { return send(e.status ?? 500, { error: e.message }); }
+    const to = /^[a-z]+$/.test(url.searchParams.get('to') ?? '') ? '#' + url.searchParams.get('to') : ''; // the page to open
+    return go(ok ? '/admin?embed=1' + to : '/admin/login');
+  }
   if (req.method === 'GET' && ['/admin', '/admin/', '/admin/login'].includes(url.pathname)) {
     let inside;
     try { inside = signedIn(req); } catch (e) { return send(e.status, { error: e.message }); }
@@ -409,7 +423,8 @@ ${ready ? '<a href="/admin" style="display:block;text-align:center;background:#3
 
 await setup();
 await finishApprovals();
-server.listen(PORT, () => console.log(`Nurse server on http://localhost:${PORT}`));
+// HOST=127.0.0.1 on the live server: reachable only through nginx. Unset: the whole network (phones testing at home).
+server.listen(PORT, process.env.HOST || undefined, () => console.log(`Nurse server on http://${process.env.HOST || 'localhost'}:${PORT}`));
 
 // Notifications (new visits, check-in and check-out reminders) and deleting chat messages over 2 days old, once a minute.
 let alerting = false;
