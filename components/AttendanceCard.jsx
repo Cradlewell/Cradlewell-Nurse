@@ -2,7 +2,8 @@
 // open (primary, Mark attendance button, 7-9 AM), before (surface, not open yet), marked (success, with the time),
 // closed (error, absent), leave (tertiary), off (neutral). From the nurse server; kept current while on screen.
 // hideWhenDone: shown only while she still has to mark (Attendance tab).
-// hideAfterClose: gone once the window has closed, 9 AM (Home); before that it also shows the marked state.
+// hidePresent (Home): gone when she is present, on approved leave or on her weekly off, and after 9 AM when she missed it
+// (she gets a notification for that instead, from the nurse server); only the open window and "opens at" stay.
 import dayjs from 'dayjs';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -22,7 +23,7 @@ const LOOK = {
     off: ['neutral', 'Weekly off', 'sun', 'Weekly off today', 'No attendance needed today.'],
 };
 
-export default function AttendanceCard({ hideWhenDone = false, hideAfterClose = false, onChanged }) {
+export default function AttendanceCard({ hideWhenDone = false, hidePresent = false, onChanged }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -54,7 +55,7 @@ export default function AttendanceCard({ hideWhenDone = false, hideAfterClose = 
     const t = data?.today;
     if (hideWhenDone && (!t || (t.state !== 'open' && t.state !== 'before'))) return null;
     const w = data?.window ?? { opens: '07:00', closes: '09:00' };
-    if (hideAfterClose && (t?.state === 'closed' || dayjs().format('HH:mm') >= w.closes)) return null;
+    if (hidePresent && ['marked', 'leave', 'off', 'closed'].includes(t?.state)) return null;
     const fill = (s) => s?.replace(/\{opens\}/g, fmtTime(w.opens)).replace(/\{closes\}/g, fmtTime(w.closes)).replace('{at}', t?.markedAt ? fmtTime(t.markedAt) : '');
     const [tone, label, icon, title, line] = LOOK[t?.state] ?? ['neutral', null, 'attendance', error ? 'Attendance' : 'Loading…', error ? "Couldn't load today's attendance. Trying again in a few seconds." : null];
     const [, fg] = toneColors(tone);

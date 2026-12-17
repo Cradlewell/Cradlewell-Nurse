@@ -108,7 +108,7 @@ export default function Attendance() {
 
     return (
         <View style={{ flex: 1, backgroundColor: M.surface }}>
-            <ScreenHeader title="Attendance" />
+            <ScreenHeader title="Attendance" back />
             <ScrollView contentContainerStyle={{ paddingBottom: 140, paddingHorizontal: 16, paddingTop: 8, rowGap: 16 }} showsVerticalScrollIndicator={false}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={M.primary} colors={[M.primary]} />}>
                 {!shown && !error && <ActivityIndicator size="large" color={M.primary} />}

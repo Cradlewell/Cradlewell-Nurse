@@ -53,6 +53,11 @@ const SCHEMA = [
   // Sign-ins whose mobile number and email match no Cradlewell nurse (last 30 days).
   `CREATE TABLE IF NOT EXISTS nurse_app_unmatched (
     k VARCHAR(200) PRIMARY KEY, name VARCHAR(120) NULL, email VARCHAR(160) NULL, phone VARCHAR(20) NULL, tried_at DATETIME NOT NULL)`,
+  // Her notifications from this server, kept for the app's Notifications list (shown even when push did not reach her
+  // phone). kind: attendance (reminder) | attendance-missed. Kept 30 days.
+  `CREATE TABLE IF NOT EXISTS nurse_inbox (
+    id INT AUTO_INCREMENT PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL, kind VARCHAR(30) NOT NULL, title VARCHAR(120) NOT NULL,
+    body VARCHAR(400) NOT NULL, created_at DATETIME NOT NULL, read_at DATETIME NULL, INDEX (nurse_id, created_at))`,
   // Notifications already sent, so each is sent once. kind: new | check-in | check-out | overdue (visits),
   // attend (attendance reminder: booking_id 'attendance').
   `CREATE TABLE IF NOT EXISTS nurse_alerts (
@@ -105,9 +110,10 @@ const SCHEMA = [
 export async function setup() {
   const [[had]] = await db().query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'nurse_alerts'");
   for (const sql of SCHEMA) await db().query(sql);
-  // Chat messages she edited (edited_ms) and the one pinned message of a chat (pinned_ms).
+  // Chat messages she edited (edited_ms), the one pinned message of a chat (pinned_ms) and when a message reached the
+  // other side's app (delivered_ms; also added by the Cradlewell server).
   const [cols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'chat_messages'");
-  for (const c of ['edited_ms', 'pinned_ms']) if (!cols.some((x) => x.c === c)) await db().query(`ALTER TABLE chat_messages ADD COLUMN ${c} BIGINT NULL`);
+  for (const c of ['edited_ms', 'pinned_ms', 'delivered_ms']) if (!cols.some((x) => x.c === c)) await db().query(`ALTER TABLE chat_messages ADD COLUMN ${c} BIGINT NULL`);
   // Each phone's push token is tied to the email and mobile she signed in with (nurse_key). Phones saved before that get
   // her details as they are now.
   const [dcols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'nurse_devices'");
@@ -176,6 +182,24 @@ export const nurseKey = (n) => `${String(n.email ?? '').trim().toLowerCase()}|${
 // A phone's push token is saved with deviceKey(her details at sign-in). When her email or mobile changes (her sign-in has
 // ended), that phone gets no more notifications and is removed.
 export const deviceKey = (n) => createHash('sha256').update(`device:${nurseKey(n)}`).digest('base64url');
+// Adds one notification to each nurse's list in the app (GET /api/app/nurse/inbox).
+export async function inboxAdd(nurseIds, { kind, title, body }) {
+  if (!nurseIds.length) return;
+  await db().query('INSERT INTO nurse_inbox (nurse_id, kind, title, body, created_at) VALUES ?', [nurseIds.map((id) => [id, kind, title, body, new Date()])]);
+}
+// Her list: the last 30 days, newest first (at most 50). { notifications: [{ id, kind, title, body, createdAt, read }], unread }.
+export async function inboxList(nurseId) {
+  await db().query('DELETE FROM nurse_inbox WHERE created_at < NOW() - INTERVAL 30 DAY');
+  const [rows] = await db().query('SELECT id, kind, title, body, created_at, read_at FROM nurse_inbox WHERE nurse_id = ? ORDER BY created_at DESC, id DESC LIMIT 50', [nurseId]);
+  const notifications = rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body,
+    createdAt: new Date(String(r.created_at).replace(' ', 'T')).toISOString(), read: !!r.read_at })); // ISO: every phone reads it
+  return { notifications, unread: notifications.filter((x) => !x.read).length };
+}
+export async function inboxRead(nurseId, id) {
+  await db().query('UPDATE nurse_inbox SET read_at = NOW() WHERE id = ? AND nurse_id = ? AND read_at IS NULL', [Number(id) || 0, nurseId]);
+  return { ok: true };
+}
+
 export async function devicesOf(nurseIds) {
   if (!nurseIds.length) return [];
   const [rows] = await db().query(`SELECT d.token, d.nurse_id, d.nurse_key, p.email, p.phone FROM nurse_devices d

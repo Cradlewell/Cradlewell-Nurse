@@ -23,10 +23,7 @@
           "remote-notification"
         ]
       },
-      "googleServicesFile": "./GoogleService-Info.plist",
-      "config": {
-        "googleMapsApiKey": "AIzaSyA4U5lWSSkf7r44DJgJRcOL5LT6vbA_dnM"
-      }
+      "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
       "adaptiveIcon": {
@@ -34,12 +31,7 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.aits.ccnurse",
-      "googleServicesFile": "./google-services.json",
-      "config": {
-        "googleMaps": {
-          "apiKey": "AIzaSyDH80SrnSb-5sJcQHbuuAGQWA8PU6PVKsM"
-        }
-      }
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "bundler": "metro",
@@ -87,7 +79,15 @@
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
         }
-      ]
+      ],
+      [
+        "react-native-maps",
+        {
+          "iosGoogleMapsApiKey": "AIzaSyA4U5lWSSkf7r44DJgJRcOL5LT6vbA_dnM",
+          "androidGoogleMapsApiKey": "AIzaSyDH80SrnSb-5sJcQHbuuAGQWA8PU6PVKsM"
+        }
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true

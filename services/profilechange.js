@@ -75,6 +75,23 @@ export async function pickDocuments(room) {
     return files.slice(0, room);
 }
 
+// A file she picked, as a FormData part: on a phone React Native reads { uri, type, name }; a browser needs a real File.
+// The name always ends in the file's real extension (a web pick has no name, only a data: address).
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf',
+    'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx' };
+export const fileName = (name, type, base = 'file') => {
+    const ext = EXT[type];
+    const clean = String(name ?? '').startsWith('data:') ? '' : String(name ?? '').split(/[\\/]/).pop();
+    if (clean && (!ext || clean.toLowerCase().endsWith(`.${ext}`) || (ext === 'jpg' && /\.jpe?g$/i.test(clean)))) return clean;
+    return `${base}_${Date.now()}.${ext ?? 'bin'}`;
+};
+export async function formFile(f) {
+    if (Platform.OS !== 'web') return { uri: f.uri, type: f.type, name: fileName(f.name, f.type) };
+    const blob = await (await fetch(f.uri)).blob();
+    const type = f.type || blob.type;
+    return new File([blob], fileName(f.name, type), { type });
+}
+
 // A file she picked, as base64 for the nurse server (on the web the picker gives a blob: or data: address).
 export async function base64Of(doc) {
     if (Platform.OS === 'web') {

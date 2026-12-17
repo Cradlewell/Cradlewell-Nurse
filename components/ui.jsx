@@ -1,9 +1,10 @@
 // The app's look: Material Design 3 on the Cradlewell blue, shared by every screen. Colours, type, shapes, and the parts built
-// from them: Card, Button, IconButton, Chip, IconTile, ListRow, InfoLine, EmptyState, SectionTitle, ScreenHeader.
-import { useFocusEffect } from 'expo-router';
+// from them: Card, Button, IconButton, Chip, IconTile, ListRow, InfoLine, EmptyState, SectionTitle, ScreenHeader, useDialog.
+import { useFocusEffect, useSegments } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Dimensions, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, Dimensions, Modal, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from './BackButton';
 import { getMonth, getVisits } from '../services/cradlewell';
 import { Icon } from './Icon';
 import Notification from './Notification';
@@ -147,6 +148,39 @@ export function Button({ title, onPress, kind = 'primary', icon, iconRight, load
     );
 }
 
+// The app's own message box, the same on phones and in a browser (never the browser's "localhost says" box).
+// const [dialog, ask] = useDialog(); render {dialog}; await ask({ title, text, ok, cancel?, tone?: 'error' | 'primary', icon? })
+// answers true (ok) or false (cancel, back button, tap outside).
+export function useDialog() {
+    const [open, setOpen] = useState(null);
+    const ask = useCallback((d) => new Promise((done) => setOpen({ ...d, done })), []);
+    const close = (answer) => { open?.done(answer); setOpen(null); };
+    const red = open?.tone === 'error';
+    const dialog = (
+        <Modal transparent animationType="fade" visible={!!open} statusBarTranslucent onRequestClose={() => close(false)}>
+            <Pressable onPress={() => close(false)} accessibilityLabel="Close"
+                style={{ flex: 1, backgroundColor: 'rgba(14,28,46,0.45)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+                {open && (
+                    <Pressable onPress={() => {}} accessibilityViewIsModal accessibilityRole="alert"
+                        style={{ width: '100%', maxWidth: 400, backgroundColor: M.surfaceLowest, borderRadius: 24, padding: 24, rowGap: 16, ...SHADOW }}>
+                        <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
+                            backgroundColor: red ? M.errorContainer : M.primaryContainer }}>
+                            <Icon name={open.icon ?? (red ? 'warning-circle' : 'info')} size={26} color={red ? M.error : M.primary} />
+                        </View>
+                        <Text style={T.headlineSmall}>{open.title}</Text>
+                        {!!open.text && <Text style={[T.bodyLarge, { color: M.onSurfaceVariant }]}>{open.text}</Text>}
+                        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', columnGap: 8, marginTop: 4 }}>
+                            {!!open.cancel && <Button kind="outline" title={open.cancel} onPress={() => close(false)} style={{ minWidth: 96 }} />}
+                            <Button kind={red && open.cancel ? 'dangerFilled' : 'primary'} title={open.ok ?? 'OK'} onPress={() => close(true)} style={{ minWidth: 96 }} />
+                        </View>
+                    </Pressable>
+                )}
+            </Pressable>
+        </Modal>
+    );
+    return [dialog, ask];
+}
+
 // Round icon-only button with a 48 x 48 touch area. tone: 'plain' | 'tonal' | 'filled'
 export function IconButton({ name, onPress, label, tone = 'plain', size = 22, color, filled = false }) {
     const bg = tone === 'tonal' ? M.secondaryContainer : tone === 'filled' ? M.primary : 'transparent';
@@ -239,10 +273,13 @@ export function SectionTitle({ children, right }) {
 }
 
 // Material top app bar for a tab: large title, optional line under it, notifications on the right.
-export function ScreenHeader({ title, subtitle, right }) {
+// back: a back arrow before the title (the tabs other than Home): to the screen she was on before (components/BackButton.js).
+export function ScreenHeader({ title, subtitle, right, back }) {
     const insets = useSafeAreaInsets();
+    const segments = useSegments();
     return (
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8, paddingBottom: 8, paddingTop: insets.top + 8, backgroundColor: M.surface }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: back ? 4 : 20, paddingRight: 8, paddingBottom: 8, paddingTop: insets.top + 8, backgroundColor: M.surface, columnGap: 4 }}>
+            {!!back && <IconButton name="arrow-left" label="Back" onPress={() => goBack(segments)} color={M.onSurface} />}
             <View style={{ flex: 1, rowGap: 2 }}>
                 <Text style={T.headlineSmall} accessibilityRole="header">{title}</Text>
                 {!!subtitle && <Text style={T.bodyMedium}>{subtitle}</Text>}

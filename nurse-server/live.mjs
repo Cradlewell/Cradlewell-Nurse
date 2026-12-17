@@ -90,9 +90,10 @@ export async function chatList(nurseId) {
   return { chats };
 }
 
-const MSG = `SELECT m.id, m.sender, m.body, m.at_ms, m.read_ms, m.edited_ms, m.pinned_ms, f.name AS file_name, f.type AS file_type,
+const MSG = `SELECT m.id, m.sender, m.body, m.at_ms, m.read_ms, m.delivered_ms, m.edited_ms, m.pinned_ms, f.name AS file_name, f.type AS file_type,
   f.size AS file_size FROM chat_messages m LEFT JOIN chat_files f ON f.message_id = m.id`;
-const msgOut = (r) => ({ id: r.id, from: r.sender, text: r.body, atMs: Number(r.at_ms), read: r.read_ms != null, edited: r.edited_ms != null,
+const msgOut = (r) => ({ id: r.id, from: r.sender, text: r.body, atMs: Number(r.at_ms), read: r.read_ms != null,
+  status: r.read_ms != null ? 'read' : r.delivered_ms != null ? 'delivered' : 'sent', edited: r.edited_ms != null,
   pinned: r.pinned_ms != null, file: r.file_name ? fileOut(r.id, r.file_name, r.file_type, r.file_size) : null });
 
 // One family's messages after id `after` (the latest 200 when 0), oldest first; the family's are marked read.
@@ -100,7 +101,8 @@ export async function chatRead(nurseId, customerId, after) {
   if (!await isPair(customerId, nurseId)) throw fail(404, 'This family has no visits with you.');
   const [rows] = await db().query(`${MSG} WHERE m.customer_id = ? AND m.nurse_id = ? AND m.id > ? ORDER BY m.id DESC LIMIT 200`, [customerId, nurseId, Number(after) || 0]);
   const [[pin]] = await db().query(`${MSG} WHERE m.customer_id = ? AND m.nurse_id = ? AND m.pinned_ms IS NOT NULL ORDER BY m.pinned_ms DESC LIMIT 1`, [customerId, nurseId]);
-  await db().query("UPDATE chat_messages SET read_ms = ? WHERE customer_id = ? AND nurse_id = ? AND sender = 'family' AND read_ms IS NULL", [Date.now(), customerId, nurseId]);
+  const t = Date.now();
+  await db().query("UPDATE chat_messages SET read_ms = ?, delivered_ms = COALESCE(delivered_ms, ?) WHERE customer_id = ? AND nurse_id = ? AND sender = 'family' AND read_ms IS NULL", [t, t, customerId, nurseId]);
   const [[cu]] = await db().query('SELECT name, mobile FROM customers WHERE id = ?', [customerId]);
   return { family: cu?.name ?? 'Family', phone: cu?.mobile ?? '', pinned: pin ? msgOut(pin) : null, messages: rows.reverse().map(msgOut) };
 }
@@ -144,12 +146,16 @@ export async function chatPin(nurseId, body) {
   return { ok: true, id: m.id, pinned: body?.pinned !== false };
 }
 
+// Her app reached this server, so she is online: the family's messages waiting for her count as delivered (two ticks).
+export const chatDelivered = (nurseId) => db().query("UPDATE chat_messages SET delivered_ms = ? WHERE nurse_id = ? AND sender = 'family' AND delivered_ms IS NULL", [Date.now(), nurseId])
+  .catch((e) => console.log('Chat delivered mark failed:', e.message));
+
 export async function chatSend(nurseId, body) {
   const text = cleanText(body?.text);
   if (!await isPair(body?.customer, nurseId)) throw fail(404, 'This family has no visits with you.');
   const at = Date.now();
   const [r] = await db().query("INSERT INTO chat_messages (customer_id, nurse_id, sender, body, at_ms) VALUES (?,?,'nurse',?,?)", [body.customer, nurseId, text, at]);
-  return { message: { id: r.insertId, from: 'nurse', text, atMs: at, read: false } };
+  return { message: { id: r.insertId, from: 'nurse', text, atMs: at, read: false, status: 'sent' } };
 }
 
 // ---- temporary chats --------------------------------------------------------------------------------------------
@@ -179,7 +185,7 @@ export async function chatSendFile(nurseId, body) {
   const name = f.name.slice(0, 160), at = Date.now();
   const [r] = await db().query("INSERT INTO chat_messages (customer_id, nurse_id, sender, body, at_ms) VALUES (?,?,'nurse',?,?)", [body.customer, nurseId, name, at]);
   await db().query('INSERT INTO chat_files (message_id, name, type, size, data) VALUES (?,?,?,?,?)', [r.insertId, name, f.type, f.data.length, f.data]);
-  return { message: { id: r.insertId, from: 'nurse', text: name, atMs: at, read: false, file: fileOut(r.insertId, name, f.type, f.data.length) } };
+  return { message: { id: r.insertId, from: 'nurse', text: name, atMs: at, read: false, status: 'sent', file: fileOut(r.insertId, name, f.type, f.data.length) } };
 }
 
 // The file behind a signed link: { name, type, data }, or a 404 when the link is wrong or expired.

@@ -6,6 +6,8 @@
 //   POST /api/app/nurse/check   { bookingId, date, step, pin }   check in / out with the family's PIN
 //   POST /api/app/nurse/device  { pushToken }      her phone, for notifications
 //   POST /api/app/nurse/device/forget { pushToken }   sign-out: this phone gets no more of her notifications
+//   GET  /api/app/nurse/inbox                       her notifications from this server (attendance), for the Notifications list
+//   POST /api/app/nurse/inbox/read { id }           she opened one
 //   GET  /api/app/nurse/attendance?month=YYYY-MM   her daily attendance (marked 7-9 AM; not marked = absent)
 //   POST /api/app/nurse/attendance                 marks today present
 //   GET  /api/app/nurse/leaves                     her leave requests
@@ -24,7 +26,14 @@
 //   POST /api/app/nurse/chat/edit   { id, text }      edits her own text message
 //   POST /api/app/nurse/chat/delete { id }            deletes her own message (for the family too)
 //   POST /api/app/nurse/chat/pin    { id, pinned }    pins a message to the top of the chat (pinned: false unpins)
-// The care team's dashboard /admin (today's attendance and visits, nurses, leave and profile edits to approve), after signing in on /admin/login
+//   GET  /api/app/nurse/travel                     her travel bills, last 8 weeks (travel.mjs)
+//   GET  /api/app/nurse/route?booking&date&lat&lng   road route from her position to a visit's home (route.mjs)
+//   POST /api/app/nurse/travel  { date, file: { name, data }, replace? }   a bill photo (at most 10 a day); OCR reads amount and date
+//   POST /api/app/nurse/travel/delete  { id }       she removes a bill not submitted yet
+//   POST /api/app/nurse/travel/submit  { date }     she sends that day's uploaded bills to admin
+//   POST /api/app/nurse/travel/request { date, type, other?, details, amount? }   a request about a day's travel, for admin
+//   GET  /api/app/nurse/travel/photo?id            one of her bill photos
+// The care team's dashboard /admin (today's attendance and visits, nurses, leave, profile edits and travel bills to approve), after signing in on /admin/login
 // (NURSE_ADMIN_EMAIL and NURSE_ADMIN_PASSWORD).
 // Visits come from the Cradlewell database (nurse_shifts), so a booking, a backup nurse or a date change made in the
 // Cradlewell dashboard shows in the nurse app within seconds.
@@ -33,12 +42,14 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { db, setup, now, mobile10, clientIp, deviceKey, nurseKey, nurseToken, nurseClaim, nurseTokenValid } from './lib.mjs';
+import { db, setup, now, mobile10, inboxList, inboxRead, clientIp, deviceKey, nurseKey, nurseToken, nurseClaim, nurseTokenValid } from './lib.mjs';
 import { nurseVisits, nurseMonth, verifyPin, alertPass, validPushToken, testPushes } from './visits.mjs';
 import { attendanceMonth, markAttendance, absentPass, startAttendance, myLeaves, applyLeave, allLeaveRequests, decideLeave, cancelLeave, syncLeaves, attendanceReminderPass, finishApprovals, weeklyOff, takenLeave, setAttendance } from './attendance.mjs';
 import { myChange, sendChange, changeDocuments, changeApplied, changeFile, allChanges, decideChange } from './profile-edit.mjs';
 import { adminDay, adminNurses, adminVisits } from './dashboard.mjs';
-import { trackingState, saveLocation, chatList, chatRead, chatSend, chatSendFile, chatFile, chatEdit, chatDelete, chatPin, chatExpirePass } from './live.mjs';
+import { visitRoute } from './route.mjs';
+import { trackingState, saveLocation, chatList, chatRead, chatSend, chatSendFile, chatFile, chatEdit, chatDelete, chatPin, chatExpirePass, chatDelivered } from './live.mjs';
+import { travelSetup, myBills, uploadBill, removeBill, submitDay, billPhoto, adminWeek, decideBill, markPaid, ocrPass, travelReminderPass, sendRequest, decideRequest } from './travel.mjs';
 import { adminOnly, signedIn, rightLogin, sessionCookie, signOutCookie, passOk, frameAncestors, ADMIN_PAGE, LOGIN_PAGE } from './admin.mjs';
 
 const PORT = Number(process.env.PORT || 5180);
@@ -52,7 +63,7 @@ async function nurseOnly(req) {
   if (claim) {
     const [[n]] = await db().query(`SELECT p.id, p.name, p.phone, p.email, p.staff_id, l.state FROM professionals p
       LEFT JOIN nurse_app_links l ON l.nurse_id = p.id WHERE p.id = ? AND p.kind = 'nurse' AND p.active = 1`, [claim.id]);
-    if (n?.state === 'approved' && mobile10(n.phone).length === 10 && nurseTokenValid(claim, nurseKey(n))) return n;
+    if (n?.state === 'approved' && mobile10(n.phone).length === 10 && nurseTokenValid(claim, nurseKey(n))) { chatDelivered(n.id); return n; }
   }
   throw fail(401, 'Please sign in again.');
 }
@@ -262,6 +273,14 @@ const routes = {
     limit(n.id, 'location', 30, 60e3); // about every 5 seconds is enough; a stuck app cannot flood the database
     return saveLocation(n.id, body, now());
   },
+  // The road route from her phone to one of her visits, for the map in the app (route.mjs).
+  'GET /api/app/nurse/route': async ({ req, query }) => {
+    const n = await nurseOnly(req);
+    limit(n.id, 'route', 40, 10 * 60e3); // the app asks again only after she has moved or a minute has passed
+    const v = (await nurseVisits(n.id, now())).find((x) => String(x.bookingId) === query.get('booking') && x.date === query.get('date'));
+    if (!v) throw fail(404, 'This visit is not in your schedule.');
+    return visitRoute(v, Number(query.get('lat')), Number(query.get('lng')));
+  },
   // Chat with the families she visits.
   'GET /api/app/nurse/chats': async ({ req }) => { const n = await nurseOnly(req); limit(n.id, 'chat-read', 120, 60e3); return chatList(n.id); },
   'GET /api/app/nurse/chat': async ({ req, query }) => {
@@ -274,6 +293,13 @@ const routes = {
   'POST /api/app/nurse/chat/edit': async ({ req, body }) => { const n = await nurseOnly(req); limit(n.id, 'chat-send', 30, 60e3); return chatEdit(n.id, body); },
   'POST /api/app/nurse/chat/delete': async ({ req, body }) => { const n = await nurseOnly(req); limit(n.id, 'chat-send', 30, 60e3); return chatDelete(n.id, body); },
   'POST /api/app/nurse/chat/pin': async ({ req, body }) => { const n = await nurseOnly(req); limit(n.id, 'chat-send', 30, 60e3); return chatPin(n.id, body); },
+  // Travel allowance: up to 10 bill photos a day; admin checks the amount OCR read (travel.mjs).
+  'GET /api/app/nurse/travel': async ({ req }) => myBills((await nurseOnly(req)).id, now()),
+  'POST /api/app/nurse/travel': async ({ req, body }) => { const n = await nurseOnly(req); limit(n.id, 'travel', 30, 60 * 60e3); return uploadBill(n.id, body, now()); },
+  'POST /api/app/nurse/travel/delete': async ({ req, body }) => removeBill((await nurseOnly(req)).id, body),
+  'POST /api/app/nurse/travel/submit': async ({ req, body }) => submitDay((await nurseOnly(req)).id, body, now()),
+  'POST /api/app/nurse/travel/request': async ({ req, body }) => { const n = await nurseOnly(req); limit(n.id, 'travel-request', 20, 60 * 60e3); return sendRequest(n.id, body, now()); },
+  'GET /api/app/nurse/travel/photo': async ({ req, res, query }) => sendFile(res, await billPhoto(query.get('id'), (await nurseOnly(req)).id)),
   'GET /api/app/nurse/chat/file': async ({ res, query }) => sendFile(res, await chatFile(query)),
   'POST /api/app/nurse/device': async ({ req, body }) => {
     const n = await nurseOnly(req);
@@ -284,6 +310,9 @@ const routes = {
     return { ok: true };
   },
   // Sign-out: this phone stops getting her notifications.
+  // Her notifications from this server, for the app's Notifications list (with the sign-in server's own).
+  'GET /api/app/nurse/inbox': async ({ req }) => inboxList((await nurseOnly(req)).id),
+  'POST /api/app/nurse/inbox/read': async ({ req, body }) => inboxRead((await nurseOnly(req)).id, body?.id),
   'POST /api/app/nurse/device/forget': async ({ req, body }) => {
     const n = await nurseOnly(req);
     await db().query('DELETE FROM nurse_devices WHERE token = ? AND nurse_id = ?', [String(body?.pushToken ?? ''), n.id]);
@@ -330,12 +359,18 @@ const routes = {
   'POST /api/admin/leave-requests/cancel': async ({ req, body }) => { adminOnly(req, true); return cancelLeave(body, now()); },
   'GET /api/admin/profile-changes': async ({ req }) => { adminOnly(req); return { changes: await allChanges() }; },
   'POST /api/admin/profile-changes/decide': async ({ req, body }) => { adminOnly(req, true); return decideChange(body, now()); },
+  'GET /api/admin/travel': async ({ req, query }) => { adminOnly(req); return adminWeek(query.get('week'), now()); },
+  'POST /api/admin/travel/decide': async ({ req, body }) => { adminOnly(req, true); return decideBill(body); },
+  'POST /api/admin/travel/paid': async ({ req, body }) => { adminOnly(req, true); return markPaid(body); },
+  'POST /api/admin/travel/request': async ({ req, body }) => { adminOnly(req, true); return decideRequest(body); },
+  'GET /api/admin/travel/photo': async ({ req, res, query }) => { adminOnly(req); return sendFile(res, await billPhoto(query.get('id'))); },
   'GET /api/admin/profile-changes/file': async ({ req, res, query }) => { adminOnly(req); return sendFile(res, await changeFile(query.get('id'), query.get('f'))); },
 };
 // Tests only (NURSE_PUSH_TEST=1): run the notification check now; answers what was "sent" to one phone.
 if (process.env.NURSE_PUSH_TEST === '1') {
   routes['POST /api/test/nurse-alerts'] = async ({ query }) => {
     await alertPass(now());
+    await travelReminderPass(now());
     return { sent: testPushes.filter((m) => m.to === query.get('to')) };
   };
 }
@@ -349,8 +384,8 @@ function sendFile(res, { data, type, name }) {
   res.end(data);
 }
 
-// Bodies are small JSON, except profile changes, which may carry a photo and documents (base64), and chat files.
-const BIG = new Set(['POST /api/app/nurse/profile-change', 'POST /api/app/nurse/profile-change/documents', 'POST /api/app/nurse/chat/file']);
+// Bodies are small JSON, except profile changes, which may carry a photo and documents (base64), chat files and bill photos.
+const BIG = new Set(['POST /api/app/nurse/profile-change', 'POST /api/app/nurse/profile-change/documents', 'POST /api/app/nurse/chat/file', 'POST /api/app/nurse/travel']);
 async function readJson(req, max = 64 * 1024) {
   let size = 0;
   const chunks = [];
@@ -437,11 +472,13 @@ ${ready ? '<a href="/admin" style="display:block;text-align:center;background:#3
 });
 
 await setup();
+await travelSetup();
+ocrPass().catch((e) => console.log('Bill reading failed:', e.message)); // bills left waiting by a restart; not awaited
 await finishApprovals();
 // HOST=127.0.0.1 on the live server: reachable only through nginx. Unset: the whole network (phones testing at home).
 server.listen(PORT, process.env.HOST || undefined, () => console.log(`Nurse server on http://${process.env.HOST || 'localhost'}:${PORT}`));
 
-// Notifications (new visits, check-in and check-out reminders) and deleting chat messages over 2 days old, once a minute.
+// Notifications (new visits, check-in and check-out reminders, travel bills not submitted) and deleting chat messages over 2 days old, once a minute.
 let alerting = false;
 setInterval(async () => {
   if (alerting) return;
@@ -452,5 +489,7 @@ setInterval(async () => {
   try { await finishApprovals(); } catch (e) { console.log('Finishing leave approvals failed:', e.message); }
   try { await syncLeaves(now()); } catch (e) { console.log('Leave sync failed:', e.message); }
   try { await chatExpirePass(); } catch (e) { console.log('Chat clean-up failed:', e.message); }
+  try { await travelReminderPass(now()); } catch (e) { console.log('Travel bill reminders failed:', e.message); }
+  ocrPass().catch((e) => console.log('Bill reading failed:', e.message)); // bills left waiting by a restart; not awaited
   alerting = false;
 }, Number(process.env.NURSE_ALERT_TICK_MS ?? 60000)).unref();

@@ -1,4 +1,5 @@
-// A chat with one family. Their messages on the left, hers on the right (with "Read" once the family has seen it).
+// A chat with one family. Their messages on the left, hers on the right with ticks from the server's status:
+// one tick sent (family offline), two white ticks delivered (family online), two green ticks read.
 // New messages show within 4 seconds while it is open. The phone button calls the family. The clip button picks a
 // photo, PDF or Word file under 10 MB, shown first with Send and Remove.
 // Tapping (or holding) a message opens its menu: Open (files), Pin (one pinned message shows at the top), and for her own messages Edit (text
@@ -8,7 +9,7 @@ import dayjs from 'dayjs';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 import { Avatar } from '../../components/ChatParts';
@@ -61,9 +62,10 @@ function MessageMenu({ message: m, onClose, onPin, onEdit, onDelete }) {
     const mine = m?.from === 'nurse';
     return (
         <Modal visible={!!m} transparent animationType="fade" onRequestClose={onClose}>
-            <Pressable onPress={onClose} accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' }}>
+            <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+                <Pressable onPress={onClose} accessibilityLabel="Close" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)' }]} />
                 {m && (
-                    <Pressable style={{ backgroundColor: M.surfaceLowest, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 16, paddingBottom: Math.max(insets.bottom, 12) }}>
+                    <View style={{ backgroundColor: M.surfaceLowest, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 16, paddingBottom: Math.max(insets.bottom, 12) }}>
                         <Text style={[T.bodyMedium, { paddingHorizontal: 20, paddingBottom: 12, color: M.onSurfaceVariant }]} numberOfLines={2}>{preview(m)}</Text>
                         {confirm ? (
                             <View style={{ paddingHorizontal: 20, rowGap: 12, paddingTop: 4 }}>
@@ -82,9 +84,9 @@ function MessageMenu({ message: m, onClose, onPin, onEdit, onDelete }) {
                                 {mine && <MenuRow icon="delete" label="Delete" danger onPress={() => setConfirm(true)} />}
                             </View>
                         )}
-                    </Pressable>
+                    </View>
                 )}
-            </Pressable>
+            </View>
         </Modal>
     );
 }
@@ -277,7 +279,7 @@ export default function Chat() {
                                                 <Text style={[T.labelMedium, T.number, { color: soft }]}>
                                                     {m.pending ? 'Sending…' : `${m.edited ? 'Edited · ' : ''}${dayjs(m.atMs).format('h:mm A')}`}
                                                 </Text>
-                                                {mine && !m.pending && <Icon name={m.read ? 'checks' : 'check'} size={14} color="rgba(255,255,255,0.9)" weight="bold" />}
+                                                {mine && !m.pending && <Icon name={m.status === 'read' || m.status === 'delivered' ? 'checks' : 'check'} size={14} color={m.status === 'read' ? '#86F7B4' : 'rgba(255,255,255,0.9)'} weight="bold" />}
                                             </View>
                                         </Pressable>
                                     </View>

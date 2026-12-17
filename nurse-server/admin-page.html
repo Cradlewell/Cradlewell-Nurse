@@ -295,6 +295,30 @@
   .clash-day b { display: block; font-size: 17px; line-height: 1.1; } .clash-day small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
   .clash-time { font-weight: 600; min-width: 170px; } .clash-fam { color: var(--muted); }
   .clash-list li.clash-more { justify-content: center; color: var(--muted); }
+  /* Travel bills: one card per nurse, her week's bill photos as tiles */
+  .tv-week { display: flex; align-items: center; gap: 8px; } .tv-week b { min-width: 150px; text-align: center; }
+  .tv-nurse { border-top: 1px solid var(--line-2); padding: 16px 0; } .tv-nurse:first-of-type { border-top: 0; padding-top: 4px; }
+  .tv-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tv-head .who { flex: 1; min-width: 180px; } .tv-sum { color: var(--muted); font-size: 14px; }
+  .tv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .tv-bill { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .tv-bill.pending { border-color: #E9C98A; background: #FFFCF5; }
+  .tv-bill img { width: 100%; height: 170px; object-fit: cover; border-radius: 8px; background: var(--line-2); display: block; }
+  .tv-bill .t { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13.5px; }
+  .tv-bill .read { font-size: 13px; color: var(--muted); }
+  .tv-bill .when, .tv-head .when { font-size: 13px; } .tv-bill .when.ok { color: #2E7D4F; } .tv-bill .when.bad, .tv-head .when.bad { color: #B3261E; font-weight: 600; }
+  .tv-bill .amt { display: flex; align-items: center; gap: 6px; } .tv-bill .amt input { width: 100%; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; font: inherit; }
+  .tv-bill .row { display: flex; gap: 6px; } .tv-bill .row .btn { flex: 1; min-height: 36px; padding: 0 8px; }
+  .tv-bill details { font-size: 12.5px; color: var(--muted); } .tv-bill pre { white-space: pre-wrap; margin: 6px 0 0; font: inherit; max-height: 140px; overflow: auto; }
+  .tv-req-card { flex: 0 0 auto !important; margin-bottom: 16px; } .tv-req-card h2 .badge { margin-left: 0; background: var(--wait-soft); color: #7A5513; } .tv-req-card h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .tv-rq { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; padding: 14px 0; border-top: 1px solid var(--line-2); }
+  .tv-rq:first-child { border-top: 0; } .tv-rq .what { font-weight: 600; } .tv-rq .meta { color: var(--muted); font-size: 13.5px; }
+  .tv-rq .det { grid-column: 1 / -1; white-space: pre-wrap; } .tv-rq .rep { grid-column: 1 / -1; font-size: 14px; color: var(--muted); }
+  .tv-rq .amt { display: flex; align-items: center; gap: 6px; } .tv-rq .amt input { width: 110px; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; font: inherit; }
+  .pill.paid { background: var(--brand-soft); color: var(--brand-ink); }
+  .tv-rq .acts { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
+  .pill.open { background: var(--wait-soft); color: #7A5513; } .pill.accepted { background: var(--present-soft); color: #23664A; } .pill.declined { background: var(--absent-soft); color: #94403B; }
+  .pill.returned { background: var(--absent-soft); color: #94403B; } .pill.paid { background: var(--brand-soft); color: var(--brand-ink); }
 </style></head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -304,6 +328,7 @@
   <symbol id="i-attendance" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></symbol>
   <symbol id="i-leave" viewBox="0 0 24 24"><path d="M20.5 12V7.5A2.5 2.5 0 0 0 18 5H6a2.5 2.5 0 0 0-2.5 2.5V18A2.5 2.5 0 0 0 6 20.5h6M3.5 10h17M8 3v4M16 3v4"/><circle cx="17.5" cy="17.5" r="3.5"/><path d="M17.5 16v1.6l1 .9"/></symbol>
   <symbol id="i-edits" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5 1.3 0 2.5.3 3.5.9"/><path d="M18.6 12.9l2 2-5.1 5.1H13.5v-2z"/></symbol>
+  <symbol id="i-travel" viewBox="0 0 24 24"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="M9 7.5h6M9 11h6M9 14.5h3.5"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h3.5A2 2 0 0 1 19.5 6.5v11a2 2 0 0 1-2 2H14M10 16.5 14.5 12 10 7.5M14.5 12H4"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
@@ -407,6 +432,21 @@
       </div>
     </section>
 
+    <section id="travel" class="list-page" hidden>
+      <div class="head"><div><h1>Travel bills</h1><p class="sub">Nurses upload up to 10 bill photos a day and send requests about their travel. Check the amount read from each bill, then approve it or send it back.</p></div>
+        <div class="toolbar tv-week"><button type="button" class="btn sq" id="tv-prev" aria-label="Previous week"><svg class="i"><use href="#i-back"/></svg></button>
+          <b id="tv-label"></b><button type="button" class="btn sq" id="tv-next" aria-label="Next week"><svg class="i"><use href="#i-chev"/></svg></button></div></div>
+      <div class="card tv-req-card" id="tv-req-card" hidden>
+        <h2>Travel requests <span class="badge" id="tv-req-count"></span></h2>
+        <div id="tv-req"></div>
+      </div>
+      <div class="card">
+        <div class="card-tools"><label class="sr" for="tv-search">Search nurses</label><input type="search" id="tv-search" class="search" placeholder="Search nurse or phone" autocomplete="off">
+          <label class="sr" for="tv-filter">Show</label><select id="tv-filter" class="filter"><option value="all">All nurses</option><option value="pending">Bills to check</option></select></div>
+        <div id="tv-list"></div>
+      </div>
+    </section>
+
   </main>
 </div>
 
@@ -455,7 +495,7 @@ const $ = (id) => document.getElementById(id);
 if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
 const PAGES = [
   ['overview', 'Overview'], ['nurses', 'Nurses'], ['schedules', 'Schedules'], ['attendance', 'Attendance'],
-  ['leave', 'Leave requests'], ['edits', 'Profile edits'],
+  ['leave', 'Leave requests'], ['edits', 'Profile edits'], ['travel', 'Travel bills'],
 ];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const MONTH = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -510,7 +550,7 @@ const attLabel = (x, status = x.status) => status === 'none' && x.app === 'appro
 const TYPE = { personal: 'Personal leave', sick: 'Sick leave', emergency: 'Emergency leave' };
 
 // --- menu -------------------------------------------------------------------------------------------------------------
-const counts = { leave: 0, edits: 0 };
+const counts = { leave: 0, edits: 0, travel: 0 };
 function menu() {
   const page = current();
   for (const box of [$('side'), $('top')]) {
@@ -994,6 +1034,139 @@ function renderEdits() {
   }));
 }
 
+// --- travel bills ---------------------------------------------------------------------------------------------------------
+// One week at a time (Monday to Sunday). A waiting bill shows the amount Tesseract read, ready to approve or correct.
+let tvWeek = null, tvData = null;
+const TSTATE = { pending: 'To check', approved: 'Approved', returned: 'Sent back', paid: 'Paid' };
+// Rupees with paise when there are any: ₹160, ₹41.04, ₹1,338.50.
+const rs = (n) => { const v = Number(n || 0); return '₹' + v.toLocaleString('en-IN', Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+async function loadTravel() {
+  try {
+    tvData = await api('/api/admin/travel' + (tvWeek ? '?week=' + tvWeek : ''));
+    tvWeek = tvData.week; counts.travel = tvData.waiting + tvData.openRequests; menu();
+    renderTravel(); renderRequests();
+  } catch (e) { error(e.message); }
+}
+function billTile(b) {
+  const box = el('div', 'tv-bill ' + b.status);
+  const a = el('a'); a.href = '/api/admin/travel/photo?id=' + b.id; a.target = '_blank'; a.rel = 'noopener';
+  const img = el('img'); img.src = a.href; img.alt = 'Bill, ' + dshort(b.date); img.loading = 'lazy'; a.append(img);
+  const t = el('div', 't'); t.append(el('b', null, WEEK[new Date(b.date + 'T00:00:00Z').getUTCDay()].slice(0, 3) + ' ' + dshort(b.date)),
+    el('span', 'pill ' + b.status, TSTATE[b.status] || b.status));
+  box.append(a, t);
+  if (!b.reading) box.append(b.readDate ? el('div', 'when ' + (b.dateMatches ? 'ok' : 'bad'), b.dateMatches ? '✓ Bill date matches' : '⚠ Bill dated ' + dshort(b.readDate) + ', not ' + dshort(b.date))
+    : el('div', 'when', 'No date found on the bill'));
+  // A copy of a bill uploaded before (hers or another nurse's), and a bill above the limit: admin decides.
+  if (b.copy) box.append(el('div', 'when bad', '⚠ Copy, cannot be approved: the same bill as one ' + (b.copy.nurse === 'her' ? 'she' : b.copy.nurse) + ' uploaded for ' + dshort(b.copy.date)));
+  if (b.overLimit) box.append(el('div', 'when bad', '⚠ Over the ' + rs(tvData.limits.bill) + ' limit for one bill'));
+  const read = b.reading ? 'Reading the bill…' : b.readAmount ? 'Read from bill: ' + rs(b.readAmount) : b.readFailed ? 'Could not read the bill: type the amount' : 'No amount found: type it';
+  if (b.status === 'pending') {
+    box.append(el('div', 'read', read));
+    const amt = el('label', 'amt'), inp = el('input'); inp.type = 'number'; inp.min = '0.01'; inp.step = '0.01'; inp.max = '20000'; inp.inputMode = 'decimal';
+    inp.value = b.readAmount ?? ''; inp.setAttribute('aria-label', 'Amount in rupees'); amt.append('₹', inp);
+    const ok = el('button', 'btn primary', 'Approve'), no = el('button', 'btn reject', 'Send back'); ok.type = no.type = 'button';
+    ok.onclick = async () => {
+      const amount = Number(inp.value);
+      if (!/^\d{1,5}(\.\d{1,2})?$/.test(inp.value.trim()) || amount <= 0) { inp.focus(); return error('Type the amount on the bill, with paise if any, for example 41.04.'); }
+      ok.disabled = no.disabled = true;
+      try { await post('/api/admin/travel/decide', { id: b.id, decision: 'approve', amount }); error(''); } catch (e) { error(e.message); }
+      loadTravel();
+    };
+    no.onclick = async () => {
+      const note = await askNote('Send this bill back?', { ok: 'Send back', text: 'The nurse gets a notification with this reason and uploads the photo again.' });
+      if (note === null) return;
+      if (note.length < 3) return error('Write why the bill is sent back, for example: too blurry to read.');
+      ok.disabled = no.disabled = true;
+      try { await post('/api/admin/travel/decide', { id: b.id, decision: 'return', note }); error(''); } catch (e) { error(e.message); }
+      loadTravel();
+    };
+    if (b.copy) { ok.disabled = true; ok.title = 'A copy of a bill already uploaded: send it back.'; }
+    const row = el('div', 'row'); row.append(no, ok); box.append(amt, row);
+  } else if (b.status === 'returned') box.append(el('div', 'read', 'Reason: ' + (b.note || '–')));
+  else box.append(el('div', 'read', rs(b.amount) + (b.readAmount && b.readAmount !== b.amount ? ' (read ' + rs(b.readAmount) + ')' : '')));
+  if (b.readText) { const d = el('details'); d.append(el('summary', null, 'Text read from the bill'), el('pre', null, b.readText.trim())); box.append(d); }
+  return box;
+}
+// Requests from nurses: every open one, and those answered this week. Accept (reply optional) or decline (reply needed).
+const RQ = { open: 'Waiting', accepted: 'Accepted', declined: 'Declined', paid: 'Paid' };
+function renderRequests() {
+  const list = tvData.requests || [];
+  $('tv-req-card').hidden = !list.length;
+  $('tv-req-count').textContent = tvData.openRequests ? tvData.openRequests + ' waiting' : '';
+  $('tv-req-count').hidden = !tvData.openRequests;
+  $('tv-req').replaceChildren(...list.map((q) => {
+    const row = el('div', 'tv-rq'), left = el('div');
+    left.append(el('div', 'what', q.label + (q.amount ? ' · ' + rs(q.amount) : '')),
+      el('div', 'meta', q.name + (q.phone ? ' · ' + q.phone : '') + ' · travel on ' + dlong(q.date) + ' · sent ' + when(q.createdAt)));
+    // The same amount as a bill of hers that day: it may be the same bill asked for twice.
+    if (q.sameAsBill && q.status !== 'declined') left.append(el('div', 'when bad', '⚠ Same amount as a bill of this day that is ' + ({ pending: 'waiting', approved: 'approved', paid: 'paid' }[q.sameAsBill.status] || q.sameAsBill.status) + '. Check it is not the same bill before you add money.'));
+    const acts = el('div', 'acts');
+    acts.append(el('span', 'pill ' + q.status, RQ[q.status] || q.status));
+    if (q.status === 'open') {
+      const no = el('button', 'btn reject', 'Decline'), ok = el('button', 'btn primary', 'Accept'); no.type = ok.type = 'button';
+      // What accepting adds to her week (empty: nothing to pay). Starts empty when it matches a bill already sent.
+      const amt = el('label', 'amt'), inp = el('input'); inp.type = 'number'; inp.min = '0'; inp.step = '0.01'; inp.max = '20000'; inp.inputMode = 'decimal';
+      inp.value = q.amount && !q.sameAsBill ? q.amount : ''; inp.placeholder = 'No money'; inp.setAttribute('aria-label', 'Amount to add to her week, in rupees'); amt.append('Pay ₹', inp);
+      const go = async (decision) => {
+        const raw = inp.value.trim();
+        if (decision === 'accept' && raw && (!/^\d{1,5}(\.\d{1,2})?$/.test(raw))) { inp.focus(); return error('Type the amount to pay, with paise if any, for example 41.04. Leave it empty for nothing to pay.'); }
+        const reply = await askNote(decision === 'accept' ? 'Accept this request?' : 'Decline this request?',
+          { ok: decision === 'accept' ? 'Accept' : 'Decline', text: 'The nurse gets a notification with this reply.' + (decision === 'accept' ? (raw ? ' ' + rs(Number(raw)) + ' is added to her week and paid with it.' : ' Nothing is added to pay.') : '') });
+        if (reply === null) return;
+        if (decision === 'decline' && reply.length < 3) return error('Write why the request is declined.');
+        ok.disabled = no.disabled = true;
+        try { await post('/api/admin/travel/request', { id: q.id, decision, reply, amount: decision === 'accept' ? raw : undefined }); error(''); } catch (e) { error(e.message); }
+        loadTravel();
+      };
+      no.onclick = () => go('decline'); ok.onclick = () => go('accept');
+      acts.append(amt, no, ok);
+    }
+    row.append(left, acts);
+    if (q.details) row.append(el('div', 'det', q.details));
+    if (q.reply) row.append(el('div', 'rep', 'Reply: ' + q.reply));
+    return row;
+  }));
+}
+function renderTravel() {
+  if (!tvData) return;
+  const end = shift(tvData.week, 6);
+  $('tv-label').textContent = dshort(tvData.week).replace(/ \d{4}$/, '') + ' – ' + dshort(end);
+  $('tv-next').disabled = end >= tvData.today;
+  const q = $('tv-search').value.trim().toLowerCase(), only = $('tv-filter').value;
+  const list = tvData.nurses.filter((n) => (!q || [n.name, n.phone].some((x) => String(x || '').toLowerCase().includes(q))) && (only === 'all' || n.waiting));
+  if (!list.length) { $('tv-list').replaceChildren(el('p', 'empty big', tvData.nurses.length ? 'No nurses match.' : 'No bills uploaded this week.')); return; }
+  $('tv-list').replaceChildren(...list.map((n) => {
+    const box = el('div', 'tv-nurse'), head = el('div', 'tv-head'), who = el('div', 'who'), nm = el('div');
+    nm.append(el('b', null, n.name), el('small', null, ' ' + (n.phone || '')));
+    who.append(nm, el('div', 'tv-sum', n.bills.length + (n.bills.length === 1 ? ' bill' : ' bills') + ' · approved ' + rs(n.approved) + (n.paid ? ' · paid ' + rs(n.paid) : '')
+      + (n.fromRequests ? ' (' + rs(n.fromRequests) + ' from requests)' : '')
+      + (n.waiting ? ' · ' + n.waiting + ' to check' : '') + (n.returned ? ' · ' + n.returned + ' sent back' : '')));
+    // Days above the limit for one day (bills not sent back: the amount approved, else the one read).
+    const days = {};
+    for (const b of n.bills) if (b.status !== 'returned') days[b.date] = (days[b.date] || 0) + Math.round(Number(b.amount ?? b.readAmount ?? 0) * 100);
+    const over = Object.keys(days).filter((d) => tvData.limits.day > 0 && days[d] > tvData.limits.day * 100).sort();
+    if (over.length) who.append(el('div', 'when bad', '⚠ Over the ' + rs(tvData.limits.day) + ' day limit: ' + over.map((d) => dshort(d) + ' (' + rs(days[d] / 100) + ')').join(', ')));
+    head.append(who);
+    if (n.approved) {
+      const pay = el('button', 'btn primary', 'Mark ' + rs(n.approved) + ' paid'); pay.type = 'button';
+      pay.onclick = async () => {
+        if (!confirm('Mark ' + rs(n.approved) + ' paid to ' + n.name + ' for this week? Do this after you have paid her.')) return;
+        pay.disabled = true;
+        try { await post('/api/admin/travel/paid', { nurseId: n.nurseId, week: tvData.week }); error(''); } catch (e) { error(e.message); }
+        loadTravel();
+      };
+      head.append(pay);
+    }
+    const grid = el('div', 'tv-grid'); grid.append(...n.bills.map(billTile));
+    box.append(head, grid);
+    return box;
+  }));
+}
+$('tv-prev').onclick = () => { tvWeek = shift(tvWeek, -7); loadTravel(); };
+$('tv-next').onclick = () => { tvWeek = shift(tvWeek, 7); loadTravel(); };
+$('tv-search').oninput = renderTravel;
+$('tv-filter').onchange = renderTravel;
+
 // --- desktop alerts: a visit not checked out, leave that clashes with visits (each shown once on this browser) ----------
 const seen = new Set(JSON.parse(localStorage.getItem('cw-alerts') || '[]'));
 function alertNew(d, quiet = false) {
@@ -1039,6 +1212,7 @@ function show() {
   if (page === 'nurses') loadNurses();
   if (page === 'leave') loadLeave();
   if (page === 'edits') loadEdits();
+  if (page === 'travel') loadTravel();
   if (page === 'schedules' && day && day !== today?.date) loadDay();
   if (page === 'attendance') loadMonth();
   if (page === 'schedules' && scView === 'month') loadScMonth();
@@ -1049,5 +1223,6 @@ $('lv-search').oninput = () => { pageNo.lv = 1; renderLeave(); };
 $('ed-search').oninput = () => { pageNo.ed = 1; renderEdits(); };
 menu();
 loadToday().then(show);
-setInterval(() => { loadToday(); const p = current(); if (p === 'leave') loadLeave(); if (p === 'edits') loadEdits(); if (p === 'attendance') loadMonth(); if (p === 'schedules' && scView === 'month') loadScMonth(); }, 30000);
+api('/api/admin/travel').then((d) => { counts.travel = d.waiting + d.openRequests; menu(); }).catch(() => {});
+setInterval(() => { loadToday(); const p = current(); if (p === 'leave') loadLeave(); if (p === 'edits') loadEdits(); if (p === 'travel') loadTravel(); if (p === 'attendance') loadMonth(); if (p === 'schedules' && scView === 'month') loadScMonth(); }, 30000);
 </script></body></html>

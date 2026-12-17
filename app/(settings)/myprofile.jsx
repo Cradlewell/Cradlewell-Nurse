@@ -15,7 +15,7 @@ import { profileValidationSchema } from '../../constants/validation';
 import { useAuth } from '../../context/authcontext';
 import { AxiosServices } from '../../services/api';
 import { changeDocuments, getProfileChange, sendProfileChange } from '../../services/cradlewell';
-import { applyApprovedChange, base64Of, MAX_DOCS, pickDocuments, PROFILE_FIELDS } from '../../services/profilechange';
+import { applyApprovedChange, base64Of, formFile, MAX_DOCS, pickDocuments, PROFILE_FIELDS } from '../../services/profilechange';
 
 // Material outlined text field: label above, 56 high, 1px outline (2px primary when focused), error text under it.
 const LABEL = [T.labelLarge, { color: M.onSurface }];
@@ -178,6 +178,7 @@ const MyProfile = () => {
             try {
                 setIsLoading(true);
                 if (!(Object.keys(image).length > 0 || userImage)) {
+                    console.log('[profile debug] no photo in the form state', JSON.stringify(Object.keys(image)));
                     setImageError(true);
                     return;
                 }
@@ -186,13 +187,7 @@ const MyProfile = () => {
                     return;
                 }
                 const formdata = new FormData();
-                if (image?.uri) {
-                    formdata.append("image", {
-                        uri: image.uri,
-                        type: image.type,
-                        name: image.name,
-                    });
-                }
+                if (image?.uri) formdata.append("image", await formFile(image));
                 formdata.append('fullName', values.fullName);
                 formdata.append('email', values.email);
                 formdata.append('aadhaarNumber', values.aadharNumber);
@@ -204,14 +199,11 @@ const MyProfile = () => {
                 formdata.append('preferredWorkingHours', values.preferredWorkingHours);
                 formdata.append('time', values.time);
                 formdata.append('address', values.address);
-                if (selectedDocs?.length > 0) {
-                    selectedDocs?.forEach((doc) => {
-                        formdata.append("document", doc);
-                        // use the key expected by your backend, e.g., "documents"
-                    });
-                }
+                for (const doc of selectedDocs) if (!doc.path) formdata.append("document", await formFile(doc));
 
                 if (creating) {
+                    // DEBUG (remove): what goes to the sign-in server, names and files only, never her details.
+                    if (formdata.entries) console.log('[profile debug] sending', JSON.stringify([...formdata.entries()].map(([k, v]) => [k, typeof File !== 'undefined' && v instanceof File ? `File name=${v.name} type=${v.type} size=${v.size}` : v && typeof v === 'object' ? `object name=${v.name} type=${v.type}` : `text(${String(v).length})`])));
                     const res = await AxiosServices.request('/nurse/create-nurse-profile', 'POST', formdata);
                     if (res?.status === 200) router.replace('/access'); // shows "Profile submitted" until approved
                     return;

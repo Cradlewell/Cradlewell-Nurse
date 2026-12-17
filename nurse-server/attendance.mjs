@@ -4,7 +4,7 @@
 //   Leave: she asks in the app (personal, sick or emergency, from - to, reason). The care team approves or rejects it on
 //   this server's page /admin. Approved leave is also added to the Cradlewell leaves table, so the dashboard plans cover.
 //   Approved leave can be cancelled there too: its days from today (before the attendance window closes) or tomorrow.
-import { db, devicesOf, addDays, dow, diffDays, fmtTime, fmtDateRuns, fromMin } from './lib.mjs';
+import { db, devicesOf, inboxAdd, addDays, dow, diffDays, fmtTime, fmtDateRuns, fromMin } from './lib.mjs';
 import { push } from './visits.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -129,16 +129,25 @@ export async function absentPass(now) {
     JOIN nurse_app_links l ON l.nurse_id = s.nurse_id AND l.state = 'approved'
     LEFT JOIN nurse_attendance a ON a.nurse_id = s.nurse_id AND a.date = ?
     WHERE s.from_date <= ? AND a.nurse_id IS NULL`, [now.date, now.date]);
-  let n = 0;
+  const missed = [];
   for (const x of nurses) {
     if (offDays(x.weekly_off).has(dow(now.date))) continue;
     const { leave } = await away(x.nurse_id, now.date, now.date);
     if (inRange(leave, now.date)) continue;
     const [r] = await db().query('INSERT IGNORE INTO nurse_attendance (nurse_id, date, status) VALUES (?,?,?)', [x.nurse_id, now.date, 'absent']);
-    n += r.affectedRows;
+    if (r.affectedRows === 1) missed.push(x.nurse_id);
   }
   absentDoneFor = now.date;
-  return n;
+  // Each nurse just marked absent gets one notification (Home shows no card for it): in her Notifications list in the app,
+  // and as a push on her phone; tapping it opens Attendance.
+  if (missed.length) {
+    const note = { title: 'Attendance missed today', body: `You did not mark attendance by ${fmtTime(CLOSES)}, so today is marked absent. Contact Cradlewell admin if this is wrong.` };
+    await inboxAdd(missed, { kind: 'attendance-missed', ...note });
+    const messages = (await devicesOf(missed)).map((d) => ({ to: d.token, sound: 'default', channelId: 'default', priority: 'high',
+      ...note, data: { kind: 'attendance' } }));
+    try { if (messages.length) await push(messages); } catch (e) { console.log('Missed-attendance notifications not sent:', e.message); }
+  }
+  return missed.length;
 }
 
 // POST /api/admin/attendance { nurseId, date, status: present | absent, time: 'HH:MM' (optional, present only) }: the care team adds a
@@ -408,10 +417,11 @@ export async function attendanceReminderPass(now) {
     if (r.affectedRows === 1) due.push(x.nurse_id);
   }
   if (!due.length) return [];
+  const note = { title: 'Mark your attendance', body: `You have not marked attendance today. Please mark it before ${fmtTime(CLOSES)}, or you will be marked absent.` };
+  await inboxAdd(due, { kind: 'attendance', ...note }); // also in her Notifications list in the app
   const devices = await devicesOf(due);
   const messages = devices.map((d) => ({ to: d.token, sound: 'default', channelId: 'default', priority: 'high',
-    title: 'Mark your attendance', body: `You have not marked attendance today. Please mark it before ${fmtTime(CLOSES)}, or you will be marked absent.`,
-    data: { kind: 'attendance' } }));
+    ...note, data: { kind: 'attendance' } }));
   try {
     if (messages.length) await push(messages);
   } catch (e) { // not sent: tried again next minute

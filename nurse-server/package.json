@@ -7,10 +7,16 @@
     "start": "node server.mjs",
     "test": "node smoke-test.mjs",
     "test:attendance": "node attendance-test.mjs",
-    "test:link": "node link-test.mjs"
+    "test:link": "node link-test.mjs",
+    "test:travel": "node travel-test.mjs",
+    "ocr:check": "node ocr-check.mjs"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
-    "mysql2": "^3.26.1"
+    "mysql2": "^3.26.1",
+    "sharp": "^0.35.6",
+    "tesseract.js": "^7.0.0"
   }
 }

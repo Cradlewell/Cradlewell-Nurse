@@ -115,6 +115,18 @@ try {
   assert.deepEqual(t.messages.map((m) => m.text), ['On my way']); ok('chat: only newer messages after an id');
   const [[saved]] = await db().query("SELECT sender FROM chat_messages WHERE customer_id = ? AND body = 'On my way'", [FAM]);
   assert.equal(saved.sender, 'nurse'); ok('the message is in the table the family app reads');
+  // Ticks: one (sent), two once the family's app is online (delivered_ms, set by the Cradlewell server), green once read.
+  const tick = async () => (await call(`/chat?customer=${FAM}`, { token })).messages.find((m) => m.id === s.message.id).status;
+  assert.equal(s.message.status, 'sent'); assert.equal(await tick(), 'sent'); ok('ticks: sent while the family is offline');
+  await db().query('UPDATE chat_messages SET delivered_ms = ? WHERE id = ?', [Date.now(), s.message.id]);
+  assert.equal(await tick(), 'delivered'); ok('ticks: delivered once their app is online');
+  await db().query('UPDATE chat_messages SET read_ms = ? WHERE id = ?', [Date.now(), s.message.id]);
+  assert.equal(await tick(), 'read'); ok('ticks: read once they open the chat');
+  await db().query("INSERT INTO chat_messages (customer_id, nurse_id, sender, body, at_ms) VALUES (?, ?, 'family', 'Are you near?', ?)", [FAM, p.id, Date.now()]);
+  await call('/chats', { token });
+  await new Promise((r) => setTimeout(r, 200));
+  const [[near]] = await db().query("SELECT delivered_ms FROM chat_messages WHERE customer_id = ? AND body = 'Are you near?'", [FAM]);
+  assert.ok(near.delivered_ms); ok("the family's message counts as delivered when her app calls in");
   assert.equal((await call('/chat', { method: 'POST', token, body: { customer: FAM, text: '   ' } })).status, 400); ok('an empty message is refused');
   assert.equal((await call('/chat', { method: 'POST', token, body: { customer: FAM, text: 'x'.repeat(1001) } })).status, 400); ok('a message over 1000 characters is refused');
   assert.equal((await call('/chat', { method: 'POST', token, body: { customer: 'NOT-HERS', text: 'Hi' } })).status, 404); ok('a family she does not visit is refused');

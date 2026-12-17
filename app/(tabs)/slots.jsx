@@ -135,7 +135,7 @@ export default function Schedule() {
 
     return (
         <View style={{ flex: 1, backgroundColor: M.surface }}>
-            <ScreenHeader title="Schedule" />
+            <ScreenHeader title="Schedule" back />
             <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 140, rowGap: 20 }} showsVerticalScrollIndicator={false}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={M.primary} colors={[M.primary]} />}>
                 <Calendar month={month} setMonth={setMonth} sel={day} setSel={setSel} visits={visits} leaves={data?.leaves} today={today} />

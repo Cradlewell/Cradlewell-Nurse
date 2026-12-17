@@ -76,7 +76,7 @@ export default function Leave() {
 
     return (
         <View style={{ flex: 1, backgroundColor: M.surface }}>
-            <ScreenHeader title="Leave" subtitle="Manage your time off." />
+            <ScreenHeader title="Leave" back subtitle="Manage your time off." />
             <ScrollView contentContainerStyle={{ paddingBottom: 140, paddingHorizontal: 16, paddingTop: 8, rowGap: 16 }} showsVerticalScrollIndicator={false}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={M.primary} colors={[M.primary]} />}>
 

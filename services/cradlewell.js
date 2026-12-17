@@ -118,6 +118,12 @@ export const changeFileRequest = async (url) => ({ url: BASE + url, headers: { A
 // Live tracking (services/livelocation.js): her phone's position while a visit is tracked. Answers { live, start, visits }:
 // keep sending while live or start.
 export const sendLocation = ({ lat, lng, accuracy }) => withSignIn('/app/nurse/location', { method: 'POST', body: { lat, lng, accuracy } });
+// The road route from where she is to one visit's home, for the map: { distance (m), duration (s), polyline, home: { lat, lng } }.
+// Her notifications from the Cradlewell nurse server (attendance reminder, attendance missed), for the Notifications list:
+// { notifications: [{ id, kind, title, body, createdAt, read }], unread }.
+export const getInbox = () => withSignIn('/app/nurse/inbox');
+export const readInbox = (id) => withSignIn('/app/nurse/inbox/read', { method: 'POST', body: { id } });
+export const getRoute = (bookingId, date, lat, lng) => withSignIn(`/app/nurse/route?booking=${encodeURIComponent(bookingId)}&date=${date}&lat=${lat}&lng=${lng}`);
 
 // Chat with the families she visits. getChats: { chats: [{ customerId, family, unread, last: { text, from, atMs } | null }] }.
 // getChat: { family, phone, messages: [{ id, from: 'family' | 'nurse', text, atMs, read }] } (marks the family's read).
@@ -129,6 +135,19 @@ export const sendChatFile = (customer, file) => withSignIn('/app/nurse/chat/file
 export const editChat = (id, text) => withSignIn('/app/nurse/chat/edit', { method: 'POST', body: { id, text } });
 export const deleteChat = (id) => withSignIn('/app/nurse/chat/delete', { method: 'POST', body: { id } });
 export const pinChat = (id, pinned) => withSignIn('/app/nurse/chat/pin', { method: 'POST', body: { id, pinned } });
+// Travel allowance: up to 10 bill photos a day; Tesseract on the server reads the amount and the date on each.
+// getTravel: { now, from (first day she can still upload for), bills: [{ id, date, status: draft | pending | approved | returned | paid,
+//   amount (approved), readAmount, readDate, dateMatches, reading, note (why it was sent back) }] }, her last 8 weeks.
+export const getTravel = () => withSignIn('/app/nurse/travel');
+// file: { name, data (base64) }: a JPG, PNG or WebP photo; replace: the id of her bill it replaces. Answers { bill }.
+export const uploadTravelBill = (date, file, replace) => withSignIn('/app/nurse/travel', { method: 'POST', body: { date, file, replace }, timeout: 120000 });
+export const removeTravelBill = (id) => withSignIn('/app/nurse/travel/delete', { method: 'POST', body: { id } });
+// She sends that day's uploaded bills to Cradlewell admin.
+export const submitTravelDay = (date) => withSignIn('/app/nurse/travel/submit', { method: 'POST', body: { date } });
+// A request to admin about a day's travel: { date, type, other (type 'other'), details, amount? }. Answers { request }.
+export const sendTravelRequest = (body) => withSignIn('/app/nurse/travel/request', { method: 'POST', body });
+// The address and sign-in header for one of her bill photos.
+export const travelPhotoRequest = async (id) => ({ uri: `${BASE}/api/app/nurse/travel/photo?id=${id}`, headers: { Authorization: `Bearer ${await signIn()}` } });
 // A chat file's signed link (from message.file.url) as a full address to open.
 export const chatFileUrl = (url) => `${BASE}${url}`;
 

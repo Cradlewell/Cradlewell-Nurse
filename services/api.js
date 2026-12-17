@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
+import { Platform } from "react-native";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
 import { forgetCradlewell } from "./cradlewell";
@@ -43,7 +44,8 @@ export const AxiosServices = {
                 headers: {
                     ...headers,
                     ...(finalToken && { Authorization: `Bearer ${finalToken}` }),
-                    ...(isFormData ? { "Content-Type": "multipart/form-data" } : {}),
+                    // A browser adds the multipart boundary itself; setting the type by hand there drops it.
+                    ...(isFormData && Platform.OS !== "web" ? { "Content-Type": "multipart/form-data" } : {}),
                 },
             });
             return response;

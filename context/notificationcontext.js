@@ -23,12 +23,15 @@ export const NotificationProvider = ({ children }) => {
 
             if (Platform.OS === 'android') {
                 const data = response?.notification?.request?.content?.data;
-                // Cradlewell: a family's message opens that chat; a new visit opens Slots; a check-in / check-out reminder opens Attendance (today's visits).
+                // Cradlewell: a family's message opens that chat; a new visit opens Slots; travel bill news opens Travel allowance; a check-in / check-out reminder opens Attendance (today's visits).
                 if (data?.type === 'chat' && data?.customerId) {
                     router.navigate({ pathname: '/chat', params: { customer: data.customerId } });
                 }
                 else if (data?.type === "slotReminder" || data?.kind === 'new') {
                     router.replace('/slots');
+                }
+                else if (data?.kind === 'travel') { // a travel bill approved, sent back or paid; bills not submitted
+                    router.navigate('/travel');
                 }
                 else {
                     router.replace('/attendance');

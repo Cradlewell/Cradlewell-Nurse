@@ -45,7 +45,7 @@ export default function Profile() {
 
     return (
         <View style={{ flex: 1, backgroundColor: M.surface }}>
-            <ScreenHeader title="Profile" />
+            <ScreenHeader title="Profile" back />
             <ScrollView contentContainerStyle={{ paddingBottom: 140, paddingHorizontal: 16, paddingTop: 8, rowGap: 16 }} showsVerticalScrollIndicator={false}>
                 {/* Who she is */}
                 <Card tone="primary" pad={24} gap={14} style={{ alignItems: 'center' }}>
@@ -74,15 +74,14 @@ export default function Profile() {
 
                 <SectionTitle>My account</SectionTitle>
                 <Rows items={[
-                    ['id-card', 'Personal details', 'Photo, contact and address', () => router.navigate('/myprofile'), 'primary'],
-                    ['files', 'My documents', 'Your uploaded files', () => router.navigate('/mydocuments'), 'primary'],
-                    ['leave', 'Leave requests', 'Apply and track approval', () => router.navigate('/leave'), 'tertiary'],
-                    ['attendance', 'Attendance', 'Your monthly record', () => router.navigate('/attendance'), 'success'],
+                    ['id-card', 'Personal details', null, () => router.navigate('/myprofile'), 'primary'],
+                    ['files', 'My documents', null, () => router.navigate('/mydocuments'), 'primary'],
+                    ['receipt', 'Travel allowance', null, () => router.navigate('/travel'), 'success'],
                 ]} />
 
                 <SectionTitle>Support & policies</SectionTitle>
                 <Rows items={[
-                    ['headphones', 'Help & Support', 'Call or email Cradlewell admin', () => router.navigate({ pathname: '/contact', params: { phoneNumber: help?.contactSupport, email: help?.emailSupport } }), 'primary'],
+                    ['headphones', 'Help & Support', null, () => router.navigate({ pathname: '/contact', params: { phoneNumber: help?.contactSupport, email: help?.emailSupport } }), 'primary'],
                     ['shield', 'Terms & Conditions', null, policy('Terms & Conditions'), 'secondary'],
                     ['lock', 'Privacy Policy', null, policy('Privacy Policies'), 'secondary'],
                 ]} />

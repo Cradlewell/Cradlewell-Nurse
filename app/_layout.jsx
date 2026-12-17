@@ -12,7 +12,9 @@ import { AuthProvider } from '../context/authcontext';
 import { NetworkProvider } from '../context/networkcontext';
 import { NotificationProvider } from '../context/notificationcontext';
 
+import { useBackButton } from '../components/BackButton';
 import { Icon } from '../components/Icon';
+import { MapHost } from '../components/MapHost';
 import { APP_MAX, M } from '../components/ui';
 import NetworkModal from './../components/modals/network';
 
@@ -49,6 +51,7 @@ export default function RootLayout() {
   })
   const insets = useSafeAreaInsets();
   const wide = useWindowDimensions().width > APP_MAX; // tablet, phone on its side, browser
+  useBackButton(); // Android Back: screens, then Home, then "press again to exit" (components/BackButton.js)
 
   // Every start shows the splash screen; it then opens Login, or the app when the nurse is signed in.
   useEffect(() => {
@@ -73,6 +76,8 @@ export default function RootLayout() {
             wide && { borderLeftWidth: 1, borderRightWidth: 1, borderColor: M.outlineVariant }]}>
           <AuthProvider>
             <NotificationProvider>
+              {/* One Google map for the whole session, laid over the screen that shows it (components/MapHost.jsx). */}
+              <MapHost>
               <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: M.surface } }}>
                 <Stack.Screen name='(onboarding)' />
                 <Stack.Screen name='(auth)' />
@@ -81,6 +86,7 @@ export default function RootLayout() {
                 <Stack.Screen name='(settings)' />
                 <Stack.Screen name='(others)' />
               </Stack>
+              </MapHost>
               <NetworkModal />
               <StatusBar style="dark" />
             </NotificationProvider>

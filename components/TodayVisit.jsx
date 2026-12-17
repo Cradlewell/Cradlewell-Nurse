@@ -1,9 +1,10 @@
 // Home: today's visit card (status, shift, family, date, time, area) with Check in / Check out (the family's PIN).
 // Before the PIN can be entered, the button says when it opens.
-// Client location opens the family's home in Maps:
+// Client location opens the map inside the app (visit-map) with her way to the family's home:
 // the exact spot when the family saved it in the Cradlewell app, otherwise the address.
 import dayjs from 'dayjs';
-import { Linking, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Text, View } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { Icon } from './Icon';
 import { backupLabel, Button, Card, Chip, InfoLine, M, RADIUS, shortAddress, T } from './ui';
@@ -19,7 +20,7 @@ function status(v) {
     return ['Scheduled', 'violet', 'clock'];
 }
 
-export default function TodayVisit({ visit: v, now, onChanged }) {
+export default function TodayVisit({ visit: v, now, nurseName, onChanged }) {
     const { open, modal, checkIn } = usePinCheck(v, onChanged);
     const [label, tone, chipIcon] = status(v);
     const night = v.end <= v.start;
@@ -62,8 +63,8 @@ export default function TodayVisit({ visit: v, now, onChanged }) {
                 {v.blockedBy && <BlockedNote by={v.blockedBy} />}
                 {v.step !== 'done' && !v.blockedBy && <Button title={checkIn ? 'Check in' : 'Check out'} icon={checkIn ? 'log-in' : 'log-out'} onPress={press} />}
                 {!!(v.lat != null || v.address) && (
-                    <Button kind="outline" icon="navigate" title="Client location" accessibilityLabel={`Open ${v.family}'s location in Maps`}
-                        onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v.lat != null ? `${v.lat},${v.lng}` : v.address)}`).catch(() => {})} />
+                    <Button kind="outline" icon="navigate" title="Client location" accessibilityLabel={`Show the way to ${v.family}'s home on the map`}
+                        onPress={() => router.push({ pathname: '/visit-map', params: { bookingId: String(v.bookingId), date: v.date, nurse: nurseName ?? '', family: v.family, address: v.address ?? '', lat: v.lat ?? '', lng: v.lng ?? '' } })} />
                 )}
             </View>
             {modal}

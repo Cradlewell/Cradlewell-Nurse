@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import Toast from "react-native-toast-message";
 import { AxiosServices } from "../services/api";
-import { forgetCradlewell, forgetPhone } from "../services/cradlewell";
+import { forgetCradlewell, forgetPhone, getInbox } from "../services/cradlewell";
 import { stopTracking } from "../services/livelocation";
 
 const AuthContext = createContext();
@@ -17,16 +17,21 @@ export const AuthProvider = ({ children }) => {
 
 
     // Stable (useCallback), so screens can list it as an effect dependency without loading again on every render.
+    // One list from both servers: the sign-in server's notifications and the Cradlewell nurse server's (attendance), newest
+    // first. Cradlewell's ids start with "cw-" (opened with readInbox). Either one failing still shows the other.
     const getNotifications = useCallback(async () => {
-        try {
-            const res = await AxiosServices.request('/nurse/nurse-notifications', 'GET');
-            if (res?.status === 200) {
-                setCount(res?.data?.unreadCount)
-                setNotificationData(res?.data?.notifications)
-            }
-        } catch (err) {
-            Toast.show({ type: 'error', text1: err?.response?.data?.message || "Network Error" })
+        const [own, cw] = await Promise.allSettled([AxiosServices.request('/nurse/nurse-notifications', 'GET'), getInbox()]);
+        if (own.status === 'rejected' && cw.status === 'rejected') {
+            Toast.show({ type: 'error', text1: own.reason?.response?.data?.message || "Network Error" });
+            return;
         }
+        const mine = own.status === 'fulfilled' && own.value?.status === 200 ? own.value.data : null;
+        const theirs = cw.status === 'fulfilled' ? cw.value : null;
+        const list = [...(mine?.notifications ?? []),
+            ...(theirs?.notifications ?? []).map((n) => ({ ...n, id: `cw-${n.id}`, type: n.kind, source: 'cradlewell' }))];
+        list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        setCount((mine?.unreadCount ?? 0) + (theirs?.unread ?? 0));
+        setNotificationData(list);
     }, []);
 
     useEffect(() => {

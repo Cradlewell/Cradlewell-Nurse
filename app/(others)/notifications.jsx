@@ -6,13 +6,14 @@ import Toast from 'react-native-toast-message';
 import { useAuth } from '../../context/authcontext';
 import { BackHeader, Card, Chip, EmptyState, IconTile, M, T } from '../../components/ui';
 import { AxiosServices } from '../../services/api';
+import { readInbox } from '../../services/cradlewell';
 
 // Memoized Item Component for performance
 const NotificationItem = React.memo(function NotificationItem({ item, handleRoute, now }) {
     return (
     <Card pad={16} onPress={() => handleRoute(item?.type, item?.id)} accessibilityLabel={item?.title}
         style={{ flexDirection: 'row', alignItems: 'flex-start', columnGap: 16 }}>
-        <IconTile name={item?.type === 'nurseAssignment' ? 'calendar' : 'user'} tone={item?.read ? 'neutral' : 'primary'} />
+        <IconTile name={item?.type === 'nurseAssignment' ? 'calendar' : String(item?.type ?? '').startsWith('attendance') ? 'attendance' : 'user'} tone={item?.read ? 'neutral' : 'primary'} />
         <View style={{ flex: 1, rowGap: 4 }}>
             <Text style={T.titleSmall}>{item?.title}</Text>
             <Text style={T.bodyMedium}>{item?.body}</Text>
@@ -38,6 +39,13 @@ const Notifications = () => {
 
     // Wrap handler in useCallback to prevent re-creating it for each item
     const handleRoute = useCallback(async (type, id) => {
+        // From the Cradlewell nurse server (attendance): mark it read there, then open Attendance.
+        if (String(id).startsWith('cw-')) {
+            try { await readInbox(String(id).slice(3)); } catch { /* still opens */ }
+            await getNotifications();
+            router.navigate('/attendance');
+            return;
+        }
         try {
             const res = await AxiosServices.request(`/nurse/notifications/${id}`, 'PUT');
             if (res?.status === 200) {

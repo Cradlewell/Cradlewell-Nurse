@@ -43,3 +43,8 @@ app-example
 /ios
 # Nurse server: photos and documents nurses send with profile changes
 nurse-server/uploads/
+
+
+
+# Tesseract language file, downloaded on first use
+nurse-server/ocr/

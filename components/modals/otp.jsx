@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../Icon';
 import OtpInputBox from '../OtpInputBox';
 import { Button, M, T } from '../ui';
@@ -74,18 +74,18 @@ const OtpModal = ({ visible, setModalVisible, onSubmit, title, handleResend = un
             setOtp('');
             setError(null);
         }}>
-            {/* Backdrop */}
-            <Pressable
-                onPress={() => {
-                    setModalVisible(false);
-                    setOtp('');
-                    setError(null);
-                }}
-                accessibilityLabel="Close"
-                style={{ flex: 1, justifyContent: 'center', backgroundColor: 'rgba(14,58,102,0.24)', paddingHorizontal: 24 }}
-            >
-                {/* Taps inside the dialog do not close it */}
-                <Pressable onPress={() => {}} accessible={false}
+            {/* Backdrop behind the dialog (a sibling, not a wrapper: buttons inside a button break on web) */}
+            <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 24 }}>
+                <Pressable
+                    onPress={() => {
+                        setModalVisible(false);
+                        setOtp('');
+                        setError(null);
+                    }}
+                    accessibilityLabel="Close"
+                    style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(14,58,102,0.24)' }]}
+                />
+                <View
                     style={{ backgroundColor: M.surfaceHigh, borderRadius: 28, padding: 24, rowGap: 20, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
                     <Text style={[T.headlineSmall, { textAlign: 'center' }]} accessibilityRole="header">{title}</Text>
 
@@ -119,8 +119,8 @@ const OtpModal = ({ visible, setModalVisible, onSubmit, title, handleResend = un
                             <Button title="Resend OTP" kind="text" icon="refresh" onPress={handleResendClick} />
                         )
                     )}
-                </Pressable>
-            </Pressable>
+                </View>
+            </View>
         </Modal>
     );
 };

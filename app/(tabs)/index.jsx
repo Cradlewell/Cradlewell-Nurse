@@ -9,7 +9,6 @@ import CalendarArt from '../../components/CalendarArt';
 import ChatButton from '../../components/ChatButton';
 import { useCradlewellVisits } from '../../components/CradlewellVisits';
 import { Icon } from '../../components/Icon';
-import LocationShare from '../../components/LocationShare';
 import Notification from '../../components/Notification';
 import TodayVisit from '../../components/TodayVisit';
 import { backupLabel, Button, Card, EmptyState, M, RADIUS, SectionTitle, T } from '../../components/ui';
@@ -17,8 +16,8 @@ import { fmtTime } from '../../components/VisitCard';
 import { AxiosServices } from '../../services/api';
 
 const ACTIONS = [
-  ['calendar-check', 'Attendance history', 'View your records', '/attendance'],
-  ['calendar-plus', 'Apply for leave', 'Manage time off', '/leaverequest'],
+  ['calendar-plus', 'Apply for leave', '/leaverequest'],
+  ['receipt', 'Travel allowance', '/travel'],
 ];
 
 // Home: her name, Messages, today's attendance, live location sharing, today's visit with Check in / Check out, the next visit and quick actions.
@@ -70,11 +69,8 @@ export default function Home() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={M.primary} colors={[M.primary]} />}
       >
-        {/* Today's attendance (marked 7-9 AM), gone after 9 AM */}
-        <AttendanceCard hideAfterClose />
-
-        {/* While a visit is tracked: the family can see her on the way */}
-        <LocationShare />
+        {/* Today's attendance: shown only while it is still to mark (7-9 AM). After 9 AM a missed mark comes as a notification, not a card. */}
+        <AttendanceCard hidePresent />
 
         {/* Today's schedule */}
         <View style={{ rowGap: 12 }}>
@@ -94,7 +90,7 @@ export default function Home() {
               <Button kind="outline" title="View schedules" onPress={() => router.navigate('/slots')} style={{ alignSelf: 'stretch', marginTop: 14 }} />
             </Card>
           )}
-          {today.map((v) => <TodayVisit key={`${v.bookingId}|${v.date}`} visit={v} now={now} onChanged={load} />)}
+          {today.map((v) => <TodayVisit key={`${v.bookingId}|${v.date}`} visit={v} now={now} nurseName={name} onChanged={load} />)}
         </View>
 
         {/* Next visit */}
@@ -119,14 +115,13 @@ export default function Home() {
         {/* Quick access */}
         <View style={{ rowGap: 12 }}>
           <SectionTitle>Quick access</SectionTitle>
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            {ACTIONS.map(([icon, title, line, to]) => (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+            {ACTIONS.map(([icon, title, to]) => (
               <Card key={title} onPress={() => router.navigate(to)} accessibilityLabel={title} pad={14} gap={14}
-                style={{ flex: 1, borderWidth: 1, borderColor: M.outlineVariant, elevation: 0, shadowOpacity: 0 }}>
+                style={{ flexGrow: 1, flexBasis: '40%', borderWidth: 1, borderColor: M.outlineVariant, elevation: 0, shadowOpacity: 0 }}>
                 <Icon name={icon} size={28} color={M.primary} />
                 <View style={{ rowGap: 4 }}>
                   <Text style={T.titleMedium}>{title}</Text>
-                  <Text style={T.bodyMedium}>{line}</Text>
                 </View>
               </Card>
             ))}

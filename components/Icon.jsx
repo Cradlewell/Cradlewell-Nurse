@@ -17,6 +17,7 @@ import { CalendarMinus } from 'phosphor-react-native/src/icons/CalendarMinus';
 import { CalendarPlus } from 'phosphor-react-native/src/icons/CalendarPlus';
 import { CalendarX } from 'phosphor-react-native/src/icons/CalendarX';
 import { Camera } from 'phosphor-react-native/src/icons/Camera';
+import { Crosshair } from 'phosphor-react-native/src/icons/Crosshair';
 import { CaretDown } from 'phosphor-react-native/src/icons/CaretDown';
 import { CaretLeft } from 'phosphor-react-native/src/icons/CaretLeft';
 import { CaretRight } from 'phosphor-react-native/src/icons/CaretRight';
@@ -27,6 +28,9 @@ import { CheckCircle } from 'phosphor-react-native/src/icons/CheckCircle';
 import { Checks } from 'phosphor-react-native/src/icons/Checks';
 import { ClipboardText } from 'phosphor-react-native/src/icons/ClipboardText';
 import { Clock } from 'phosphor-react-native/src/icons/Clock';
+import { Image as ImageIcon } from 'phosphor-react-native/src/icons/Image';
+import { Scooter } from 'phosphor-react-native/src/icons/Scooter';
+import { Receipt } from 'phosphor-react-native/src/icons/Receipt';
 import { ClockCountdown } from 'phosphor-react-native/src/icons/ClockCountdown';
 import { DotOutline } from 'phosphor-react-native/src/icons/DotOutline';
 import { DownloadSimple } from 'phosphor-react-native/src/icons/DownloadSimple';
@@ -92,7 +96,8 @@ const SHAPES = {
     navigate: NavigationArrow, map: MapTrifold, night: Moon, day: SunHorizon, sun: Sun, timer: Timer, hourglass: Hourglass,
     'clock-countdown': ClockCountdown, notes: Notepad, sick: Thermometer, personal: User, emergency: FirstAidKit, briefcase: Briefcase,
     verified: SealCheck, 'calendar-plus': CalendarPlus, 'calendar-x': CalendarX, 'calendar-check': CalendarCheck, blocked: Prohibit,
-    offline: WifiSlash, 'chevron-down': CaretDown, send: PaperPlaneRight, checks: Checks,
+    offline: WifiSlash, 'chevron-down': CaretDown, send: PaperPlaneRight, checks: Checks, receipt: Receipt, image: ImageIcon,
+    scooter: Scooter, crosshair: Crosshair,
     // Feather
     calendar: CalendarBlank, 'chevron-left': CaretLeft, 'chevron-right': CaretRight, 'chevron-up': CaretUp, clock: Clock,
     'log-in': SignIn, 'log-out': SignOut, 'map-pin': MapPin, phone: Phone, plus: Plus, shield: ShieldCheck,
