@@ -1,11 +1,11 @@
 {
   "expo": {
     "name": "Cradlewell Nurse",
-    "slug": "carecradlenurseapp",
+    "slug": "cradlewell-nurse",
     "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "carecradlenurseapp",
+    "scheme": "cradlewellnurse",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -94,11 +94,15 @@
       "typedRoutes": true
     },
     "extra": {
-      "router": {},
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
       "eas": {
-        "projectId": "fa10850c-0f04-44e5-a218-9bcc850e29ad"
+        "projectId": "0765c798-9ab7-41c0-bc9c-3a9bf2a46c2e"
       }
     },
-    "owner": "carecradle"
+    "owner": "lokesh-promise"
   }
 }

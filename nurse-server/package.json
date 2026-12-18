@@ -1,5 +1,5 @@
 {
-  "name": "carecradle-nurse-server",
+  "name": "cradlewell-nurse-server",
   "private": true,
   "type": "module",
   "description": "The nurse app's own server: visits, check-in / check-out with the family's PIN, notifications.",

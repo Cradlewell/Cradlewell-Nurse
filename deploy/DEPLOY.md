@@ -6,7 +6,7 @@ two new servers next to it, on the same machine. The existing site is not change
 | Address | What | Port on the server |
 |---|---|---|
 | `https://admin.cradlewell.com` | main Cradlewell app and its admin dashboard (repo `Cradlewell/Cradlewell-app`) | 5173 |
-| `https://nurse.cradlewell.com` | nurse server: the nurse app's API and the nurse admin pages (repo `Tenderkin/carecradle-nurse`, folder `nurse-server`) | 5180 |
+| `https://nurse.cradlewell.com` | nurse server: the nurse app's API and the nurse admin pages (repo `Cradlewell/Cradlewell-Nurse`, folder `nurse-server`) | 5180 |
 
 Both addresses must be under `cradlewell.com`: the main admin shows the nurse admin inside its page with one sign-in, and
 browsers allow that only between addresses of the same site. Other names are fine (for example `app.` and `nurse-api.`);
@@ -53,9 +53,9 @@ mysql -u cradlewell -p cradlewell < cradlewell.sql
 ```bash
 sudo mkdir -p /srv && sudo chown $USER /srv && cd /srv
 git clone https://github.com/Cradlewell/Cradlewell-app.git cradlewell
-git clone https://github.com/Tenderkin/carecradle-nurse.git
+git clone https://github.com/Cradlewell/Cradlewell-Nurse.git cradlewell-nurse
 cd /srv/cradlewell && npm ci --omit=dev
-cd /srv/carecradle-nurse/nurse-server && npm ci --omit=dev
+cd /srv/cradlewell-nurse/nurse-server && npm ci --omit=dev
 ```
 
 ## 5. Settings
@@ -83,7 +83,7 @@ NURSE_ADMIN_URL=https://nurse.cradlewell.com
 Plus the app's other settings you use on the PC (payments, Cal.com, mail, Google). Do **not** set
 `NURSE_LINK_TRUST_APP` on the live server.
 
-`/srv/carecradle-nurse/nurse-server/.env.local`
+`/srv/cradlewell-nurse/nurse-server/.env.local`
 
 ```
 PUBLIC_URL=https://nurse.cradlewell.com
@@ -104,13 +104,13 @@ NURSE_ADMIN_PASSWORD=<a strong password, 8 characters or more>
 `NURSE_TOKEN_SECRET` is made on first start. `NURSE_BACKEND_URL` stays at its default, `https://prod.cradlewell.com`.
 
 ```bash
-chmod 600 /srv/cradlewell/.env.local /srv/carecradle-nurse/nurse-server/.env.local
+chmod 600 /srv/cradlewell/.env.local /srv/cradlewell-nurse/nurse-server/.env.local
 ```
 
 ## 6. Start both servers
 
 ```bash
-cd /srv/carecradle-nurse
+cd /srv/cradlewell-nurse
 pm2 start deploy/ecosystem.config.cjs
 pm2 save
 pm2 startup          # prints one command: run it, so both start again after a reboot
@@ -120,7 +120,7 @@ pm2 logs --lines 30  # both should say they are running, without errors
 ## 7. nginx and HTTPS
 
 ```bash
-sudo cp /srv/carecradle-nurse/deploy/nginx-cradlewell.conf /etc/nginx/sites-available/cradlewell-apps
+sudo cp /srv/cradlewell-nurse/deploy/nginx-cradlewell.conf /etc/nginx/sites-available/cradlewell-apps
 sudo ln -s /etc/nginx/sites-available/cradlewell-apps /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 sudo apt install -y certbot python3-certbot-nginx     # skip if prod.cradlewell.com already uses certbot
@@ -149,6 +149,6 @@ and give it to the nurses. Versions built before this keep talking to the PC.
 ## Updating later
 
 ```bash
-cd /srv/carecradle-nurse && git pull && (cd nurse-server && npm ci --omit=dev) && pm2 restart cradlewell-nurse
+cd /srv/cradlewell-nurse && git pull && (cd nurse-server && npm ci --omit=dev) && pm2 restart cradlewell-nurse
 cd /srv/cradlewell && git pull && npm ci --omit=dev && pm2 restart cradlewell
 ```

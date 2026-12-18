@@ -12,7 +12,7 @@ module.exports = {
     },
     {
       name: 'cradlewell-nurse',                 // nurse server, behind nurse.cradlewell.com
-      cwd: '/srv/carecradle-nurse/nurse-server',
+      cwd: '/srv/cradlewell-nurse/nurse-server',
       script: 'server.mjs',
       env: { NODE_ENV: 'production', PORT: '5180', HOST: '127.0.0.1' },
       max_memory_restart: '400M',
