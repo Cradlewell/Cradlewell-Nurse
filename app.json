@@ -2,7 +2,7 @@
   "expo": {
     "name": "Cradlewell Nurse",
     "slug": "carecradlenurseapp",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "carecradlenurseapp",
@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.aits.ccnurse",
       "entitlements": {
-        "aps-environment": "development"
+        "aps-environment": "production"
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -30,7 +30,8 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.aits.ccnurse",
+      "package": "com.cradlewell.nurse",
+      "versionCode": 1,
       "googleServicesFile": "./google-services.json"
     },
     "web": {

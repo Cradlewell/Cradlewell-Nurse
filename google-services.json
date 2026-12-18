@@ -16,6 +16,9 @@
       "api_key": [
         {
           "current_key": "AIzaSyDH80SrnSb-5sJcQHbuuAGQWA8PU6PVKsM"
+        },
+        {
+          "current_key": "AIzaSyC0Lb0dztG1ZBt7GeeZ3QmQSyZYzkRl_FU"
         }
       ],
       "services": {
@@ -35,6 +38,53 @@
       "api_key": [
         {
           "current_key": "AIzaSyDH80SrnSb-5sJcQHbuuAGQWA8PU6PVKsM"
+        },
+        {
+          "current_key": "AIzaSyC0Lb0dztG1ZBt7GeeZ3QmQSyZYzkRl_FU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:858231023508:android:4ed3be79a3973fe5231181",
+        "android_client_info": {
+          "package_name": "com.cradlewell.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDH80SrnSb-5sJcQHbuuAGQWA8PU6PVKsM"
+        },
+        {
+          "current_key": "AIzaSyC0Lb0dztG1ZBt7GeeZ3QmQSyZYzkRl_FU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:858231023508:android:d7d16e542515f8d4231181",
+        "android_client_info": {
+          "package_name": "com.cradlewell.nurse"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDH80SrnSb-5sJcQHbuuAGQWA8PU6PVKsM"
+        },
+        {
+          "current_key": "AIzaSyC0Lb0dztG1ZBt7GeeZ3QmQSyZYzkRl_FU"
         }
       ],
       "services": {
