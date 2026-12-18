@@ -80,7 +80,7 @@ export default function Profile() {
                 <Rows items={[
                     ['headphones', 'Help & Support', null, () => router.navigate({ pathname: '/contact', params: { phoneNumber: help?.contactSupport, email: help?.emailSupport } }), 'primary'],
                     ['shield', 'Terms & Conditions', null, policy('Terms & Conditions'), 'secondary'],
-                    ['lock', 'Privacy Policy', null, policy('Privacy Policies'), 'secondary'],
+                    ['lock', 'Privacy Policy', null, policy('Privacy Policy'), 'secondary'],
                 ]} />
 
                 <Rows items={[['log-out', 'Log out', null, () => setLogoutOpen(true), 'error', true]]} />
