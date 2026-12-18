@@ -47,7 +47,9 @@ const fake = createServer((req, res) => {
 }).listen(5198);
 
 const PORT = 5183;
-const env = { ...process.env, PORT: String(PORT), NURSE_BACKEND_URL: 'http://localhost:5198', NURSE_PUSH_TEST: '1', CRADLEWELL_DIR: MAIN_DIR };
+const ADMIN_PW = 'link-test-admin-pw';
+const env = { ...process.env, PORT: String(PORT), NURSE_BACKEND_URL: 'http://localhost:5198', NURSE_PUSH_TEST: '1', CRADLEWELL_DIR: MAIN_DIR,
+  NURSE_ADMIN_PASSWORD: ADMIN_PW, NURSE_ADMIN_EMAIL: '' };
 delete env.NURSE_LINK_TRUST_APP;
 const server = spawn(process.execPath, ['server.mjs'], { stdio: ['ignore', 'pipe', 'inherit'], env });
 await new Promise((ok) => server.stdout.on('data', (x) => String(x).includes('Nurse server on') && ok()));
@@ -56,6 +58,10 @@ const link = async (token, phone) => {
     body: JSON.stringify({ token, phone }) });
   return { status: r.status, ...(await r.json()) };
 };
+const ADMIN = { Authorization: `Basic ${Buffer.from(`care@example.test:${ADMIN_PW}`).toString('base64')}`, 'X-Admin': '1', 'Content-Type': 'application/json' };
+const signins = async () => (await (await fetch(`http://localhost:${PORT}/api/admin/signins`, { headers: ADMIN })).json()).signins;
+const decide = async (decision) => (await fetch(`http://localhost:${PORT}/api/admin/signins/decide`, { method: 'POST', headers: ADMIN,
+  body: JSON.stringify({ nurseId: p.id, decision }) })).status;
 
 let passed = 0;
 const ok = (name) => { passed += 1; console.log(`ok  ${name}`); };
@@ -66,8 +72,15 @@ try {
   assert.equal((await link('no-email')).status, 404); ok('no email in her profile: no match');
   assert.equal((await link('no-mobile', MOBILE)).status, 404); ok('a mobile number sent by the phone is not trusted');
   assert.equal((await link(ACC1, '9000000066')).status, 404); ok('only a userId: the verified mobile must match too');
-  assert.equal((await link(ACC1, MOBILE)).nurse?.nurseId, p.id); ok('only a userId: email and verified mobile match, signed in');
-  assert.equal((await link(ACC2, MOBILE)).status, 404); ok('a second sign-in account cannot take the same nurse');
+  assert.equal((await link(ACC2, MOBILE)).status, 403); ok('only a userId, mobile from the phone: waits for the care team');
+  assert.deepEqual((await signins()).map((x) => x.nurseId), [p.id]); ok('... and is listed on /admin to confirm');
+  assert.equal((await link(ACC1, MOBILE)).status, 404); ok('another sign-in account cannot take the same nurse meanwhile');
+  assert.equal(await decide('reject'), 200); assert.equal((await signins()).length, 0); ok('admin rejects it: the nurse is free again');
+  assert.equal((await link(ACC1, MOBILE)).status, 403); ok('her own account then waits');
+  assert.equal(await decide('confirm'), 200); ok('admin confirms it');
+  assert.equal(await decide('confirm'), 409); ok('... once');
+  assert.equal((await link(ACC1, MOBILE)).nurse?.nurseId, p.id); ok('confirmed: signed in');
+  assert.equal((await link(ACC2, MOBILE)).status, 404); ok('a second sign-in account still cannot take her');
   assert.equal((await link(ACC1, MOBILE)).nurse?.nurseId, p.id); ok('her own account still signs in');
   assert.equal((await link(NEW_WAIT, NEW_MOBILE)).status, 403); ok('new nurse, not approved yet: waits');
   assert.equal((await newNurses()).length, 0); ok('... and is not added to Cradlewell');

@@ -135,7 +135,7 @@ async function addNurse(pr, mobile, email) { // undefined: not added
     // The main Cradlewell app's change counter, as when the care team adds a nurse: open dashboards reload the team.
     await c.query("UPDATE meta SET v = v + 1 WHERE k = 'version'");
     console.log(`Nurse link: added new approved nurse ${id}.`);
-    return { id, name, email, phone: mobile, photo: null, active: 1 };
+    return { id, name, email, phone: mobile, photo: null, active: 1, added: true };
   } finally {
     await c.query("SELECT RELEASE_LOCK('nurse_app_add')").catch(() => {});
     c.release();
@@ -227,11 +227,19 @@ async function link(req, body) {
     throw fail(404, 'Your mobile number and email do not match a Cradlewell nurse. Please ask Cradlewell admin to check them.');
   }
   if (!trusted && !trustApp) {
-    await db().query('INSERT IGNORE INTO nurse_signin_users (signin_user_id, nurse_id, linked_at) VALUES (?,?,NOW())', [userId, n.id]);
-    const [[pin]] = await db().query('SELECT signin_user_id FROM nurse_signin_users WHERE nurse_id = ?', [n.id]);
+    // The mobile number came from the phone and the email can be changed on the sign-in server, so a nurse already in
+    // Cradlewell is not given to a new sign-in account until the care team confirms it on /admin (Nurses). A nurse just
+    // added here is new: there are no one else's visits to see.
+    await db().query('INSERT IGNORE INTO nurse_signin_users (signin_user_id, nurse_id, linked_at, confirmed, name) VALUES (?,?,NOW(),?,?)',
+      [userId, n.id, n.added ? 1 : 0, String(pr.fullName ?? pr.name ?? '').slice(0, 120) || null]);
+    const [[pin]] = await db().query('SELECT signin_user_id, confirmed FROM nurse_signin_users WHERE nurse_id = ?', [n.id]);
     if (pin?.signin_user_id !== userId) {
       console.log(`Nurse link: nurse ${n.id} is locked to another sign-in account.`);
       throw fail(404, 'These details are already used by another account. Please contact Cradlewell admin.');
+    }
+    if (!pin.confirmed) {
+      hits.get(clientIp(req))?.pop(); // waiting for the care team is not a wrong try
+      throw fail(403, 'Your sign-in has been sent to Cradlewell admin. You can use the app once they confirm it.');
     }
   }
   const state = approved ? 'approved' : 'pending';
@@ -241,6 +249,24 @@ async function link(req, body) {
   if (!n.photo && pr.image) copyPhoto(n.id, pr.image); // not awaited: sign-in does not wait for the photo
   hits.get(clientIp(req))?.pop(); // a sign-in that worked is not a try against the limit
   return { nurse: { nurseId: n.id, name: n.name, token: nurseToken(n.id, nurseKey(n)) } };
+}
+
+// First sign-ins waiting for the care team (link above): the nurse they claim and the sign-in account's own name.
+async function waitingSignins() {
+  const [rows] = await db().query(`SELECT s.nurse_id, s.name AS account_name, s.linked_at, p.name, p.phone, p.email FROM nurse_signin_users s
+    JOIN professionals p ON p.id = s.nurse_id WHERE s.confirmed = 0 ORDER BY s.linked_at`);
+  return rows.map((r) => ({ nurseId: r.nurse_id, name: r.name, phone: r.phone ?? '', email: r.email ?? '', accountName: r.account_name ?? '', at: r.linked_at }));
+}
+// { nurseId, decision: 'confirm' | 'reject' }. Reject frees the nurse: the next sign-in with her details waits again.
+async function decideSignin(body) {
+  const nurseId = String(body?.nurseId ?? ''), decision = body?.decision;
+  if (!nurseId || !['confirm', 'reject'].includes(decision)) throw fail(400, "nurseId and decision ('confirm' or 'reject') are required.");
+  const [r] = decision === 'confirm'
+    ? await db().query('UPDATE nurse_signin_users SET confirmed = 1 WHERE nurse_id = ? AND confirmed = 0', [nurseId])
+    : await db().query('DELETE FROM nurse_signin_users WHERE nurse_id = ? AND confirmed = 0', [nurseId]);
+  if (!r.affectedRows) throw fail(409, 'This sign-in was already answered. Reload the page.');
+  console.log(`Nurse link: sign-in for ${nurseId} ${decision === 'confirm' ? 'confirmed' : 'rejected'} by admin.`);
+  return { ok: true };
 }
 
 // --- routes -------------------------------------------------------------------------------------------------------------
@@ -300,7 +326,7 @@ const routes = {
   'POST /api/app/nurse/chat/pin': async ({ req, body }) => { const n = await nurseOnly(req); limit(n.id, 'chat-send', 30, 60e3); return chatPin(n.id, body); },
   // Travel allowance: up to 10 bill photos a day; admin checks the amount OCR read (travel.mjs).
   'GET /api/app/nurse/travel': async ({ req }) => myBills((await nurseOnly(req)).id, now()),
-  'POST /api/app/nurse/travel': async ({ req, body }) => { const n = await nurseOnly(req); limit(n.id, 'travel', 30, 60 * 60e3); return uploadBill(n.id, body, now()); },
+  'POST /api/app/nurse/travel': async ({ req, body }) => { const n = await nurseOnly(req); limit(n.id, 'travel', 80, 60 * 60e3); return uploadBill(n.id, body, now()); },
   'POST /api/app/nurse/travel/delete': async ({ req, body }) => removeBill((await nurseOnly(req)).id, body),
   'POST /api/app/nurse/travel/submit': async ({ req, body }) => submitDay((await nurseOnly(req)).id, body, now()),
   'POST /api/app/nurse/travel/request': async ({ req, body }) => { const n = await nurseOnly(req); limit(n.id, 'travel-request', 20, 60 * 60e3); return sendRequest(n.id, body, now()); },
@@ -364,6 +390,8 @@ const routes = {
   'POST /api/admin/attendance': async ({ req, body }) => { adminOnly(req, true); return setAttendance(body, now()); },
   'POST /api/admin/leave-requests/cancel': async ({ req, body }) => { adminOnly(req, true); return cancelLeave(body, now()); },
   // { bookingId, date, step? }: a visit locked after 10 wrong PINs can be checked in / out again (visits.mjs).
+  'GET /api/admin/signins': async ({ req }) => { adminOnly(req); return { signins: await waitingSignins() }; },
+  'POST /api/admin/signins/decide': async ({ req, body }) => { adminOnly(req, true); return decideSignin(body); },
   'POST /api/admin/visit-pin/unlock': async ({ req, body }) => { adminOnly(req, true); return unlockPin(body); },
   'GET /api/admin/profile-changes': async ({ req }) => { adminOnly(req); return { changes: await allChanges() }; },
   'POST /api/admin/profile-changes/decide': async ({ req, body }) => { adminOnly(req, true); return decideChange(body, now()); },

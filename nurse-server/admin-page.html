@@ -410,6 +410,10 @@
     <section id="nurses" class="list-page" hidden>
       <div class="head"><div><h1>Nurses</h1><p class="sub" id="nu-sub">Active nurses in the Cradlewell dashboard.</p></div>
         <div class="toolbar"><label class="sr" for="nu-month">Month</label><input type="month" id="nu-month"></div></div>
+      <div class="card" id="si-card" hidden style="margin-bottom:16px">
+        <div class="card-head"><h2>Sign-ins to confirm</h2></div>
+        <p class="sub" style="margin:0 0 8px">First sign-in to the nurse app for these nurses. Confirm only if the nurse tells you she signed in herself. Reject frees her details for her own sign-in.</p>
+        <ul class="rows" id="si-rows"></ul></div>
       <div class="card"><div class="scroll"><table>
         <thead><tr><th>Nurse</th><th>Nurse app</th><th>Today</th><th>Present</th><th>Absent</th><th>Leave days</th><th>Visits done</th><th>Weekly off</th></tr></thead>
         <tbody id="nu-rows"></tbody></table></div><nav class="pages" id="nu-pages" aria-label="Pages"></nav></div>
@@ -590,7 +594,7 @@ const attLabel = (x, status = x.status) => status === 'none' && x.app === 'appro
 const TYPE = { personal: 'Personal leave', sick: 'Sick leave', emergency: 'Emergency leave' };
 
 // --- menu -------------------------------------------------------------------------------------------------------------
-const counts = { leave: 0, edits: 0, travel: 0 };
+const counts = { nurses: 0, leave: 0, edits: 0, travel: 0 };
 function menu() {
   const page = current();
   for (const box of [$('side'), $('top')]) {
@@ -827,6 +831,33 @@ function renderNurses() {
       cell(x.visitsDone + ' of ' + x.visits, 'num'), cell(x.weeklyOff.join(', ') || '–'));
     return tr;
   }));
+}
+
+// First sign-ins waiting for confirmation (the mobile number came from her phone, so the care team checks with her).
+async function loadSignins() {
+  try {
+    const { signins } = await api('/api/admin/signins');
+    counts.nurses = signins.length; menu();
+    $('si-card').hidden = !signins.length;
+    $('si-rows').replaceChildren(...signins.map((x) => {
+      const li = el('li'), g = el('div', 'grow');
+      g.append(el('b', null, x.name + ' (' + x.nurseId + ')'),
+        el('small', null, [x.phone, x.email].filter(Boolean).join(' · ')),
+        el('small', null, 'Sign-in account name: ' + (x.accountName || 'not given') + ' · ' + when(x.at)));
+      const act = el('div', 'actions');
+      const btn = (label, cls, decision) => { const b = el('button', 'btn ' + cls, label); b.type = 'button';
+        b.onclick = async () => {
+          if (decision === 'reject' && !confirm('Reject this sign-in for ' + x.name + '?')) return;
+          b.disabled = true;
+          try { await post('/api/admin/signins/decide', { nurseId: x.nurseId, decision }); error(''); } catch (e) { error(e.message); }
+          loadSignins();
+        };
+        return b; };
+      act.append(btn('Reject', '', 'reject'), btn('Confirm', 'primary', 'confirm'));
+      li.append(el('div', 'avatar sm', initials(x.name)), g, act);
+      return li;
+    }));
+  } catch (e) { error(e.message); }
 }
 
 // --- leave and profile edits ----------------------------------------------------------------------------------------------
@@ -1285,6 +1316,7 @@ async function loadToday() {
     error('');
     counts.leave = today.pending.leave; counts.edits = today.pending.edit; menu();
     renderOverview(today);
+    loadSignins();
     alertNew(today);
     if (!day) { day = today.date; dayBars(); }
     if (!$('nu-month').value) $('nu-month').value = today.date.slice(0, 7);

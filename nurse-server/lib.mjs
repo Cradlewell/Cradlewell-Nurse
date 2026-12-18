@@ -48,8 +48,11 @@ const SCHEMA = [
     nurse_id VARCHAR(20) PRIMARY KEY, state VARCHAR(10) NOT NULL, linked_at DATETIME NOT NULL)`,
   // The nurse app's sign-in account (its token's userId) locked to each nurse at her first match, used when the sign-in
   // server does not say which mobile number she signed in with. One account per nurse, one nurse per account.
+  // confirmed 0: that mobile number came from the phone (anyone can send any), so the first sign-in for a nurse already in
+  // Cradlewell waits until the care team confirms it on /admin (Nurses); name: the name on that sign-in account.
   `CREATE TABLE IF NOT EXISTS nurse_signin_users (
-    signin_user_id VARCHAR(64) PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL UNIQUE, linked_at DATETIME NOT NULL)`,
+    signin_user_id VARCHAR(64) PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL UNIQUE, linked_at DATETIME NOT NULL,
+    confirmed TINYINT NOT NULL DEFAULT 1, name VARCHAR(120) NULL)`,
   // Sign-ins whose mobile number and email match no Cradlewell nurse (last 30 days).
   `CREATE TABLE IF NOT EXISTS nurse_app_unmatched (
     k VARCHAR(200) PRIMARY KEY, name VARCHAR(120) NULL, email VARCHAR(160) NULL, phone VARCHAR(20) NULL, tried_at DATETIME NOT NULL)`,
@@ -126,6 +129,9 @@ export async function setup() {
   // her details as they are now.
   const [dcols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'nurse_devices'");
   if (!dcols.some((x) => x.c === 'nurse_key')) await db().query('ALTER TABLE nurse_devices ADD COLUMN nurse_key VARCHAR(64) NULL');
+  // Sign-in accounts locked before confirmation existed stay confirmed (DEFAULT 1): those nurses keep signing in.
+  const [scols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'nurse_signin_users'");
+  if (!scols.some((x) => x.c === 'confirmed')) await db().query('ALTER TABLE nurse_signin_users ADD COLUMN confirmed TINYINT NOT NULL DEFAULT 1, ADD COLUMN name VARCHAR(120) NULL');
   const [old] = await db().query('SELECT d.token, p.email, p.phone FROM nurse_devices d JOIN professionals p ON p.id = d.nurse_id WHERE d.nurse_key IS NULL');
   for (const r of old) await db().query('UPDATE nurse_devices SET nurse_key = ? WHERE token = ?', [deviceKey(r), r.token]);
   // Leave approved before nurse_leave_links existed kept its one row in nurse_leave_requests.leave_id (no longer written).

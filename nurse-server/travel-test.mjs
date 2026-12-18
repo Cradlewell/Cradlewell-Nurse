@@ -277,8 +277,8 @@ try {
   }
   assert.equal(q1.request.hasPhoto, false); ok('request: the photo is kept with it (none needed without a bill)');
   ok('request: details are optional');
-  assert.equal((await ask({ date: '2030-03-12', type: 'amount', details: 'One more please', amount: '10', file: shot })).status, 409); ok('at most 5 open requests a day');
-  assert.equal((await call('/api/app/nurse/travel', { token })).requests.filter((x) => x.date === '2030-03-12').length, 5); ok('she sees her requests');
+  assert.equal((await ask({ date: '2030-03-12', type: 'amount', details: 'One more please', amount: '10', file: shot })).status, 200); ok('no cap on requests a day (admin decides each)');
+  assert.equal((await call('/api/app/nurse/travel', { token })).requests.filter((x) => x.date === '2030-03-12').length, 7); ok('she sees her requests');
   w = await call('/api/admin/travel?week=2030-03-11', { cookie });
   const seen = w.requests.find((x) => x.id === q1.request.id);
   assert.equal(seen.nurseId, p.id); assert.match(seen.details, /driver gives no bill/); assert.ok(w.openRequests >= 5); ok('admin: sees the open requests with the nurse');
