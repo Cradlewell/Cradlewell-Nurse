@@ -6,8 +6,9 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useCradlewellVisits } from '../../components/CradlewellVisits';
+import { Icon } from '../../components/Icon';
 import ModableModal from '../../components/modals/modable';
-import { Button, Card, Chip, ListRow, M, ScreenHeader, SectionTitle, T } from '../../components/ui';
+import { Card, Chip, ListRow, M, ScreenHeader, SectionTitle, T } from '../../components/ui';
 import { useAuth } from '../../context/authcontext';
 import { AxiosServices } from '../../services/api';
 
@@ -58,18 +59,14 @@ export default function Profile() {
                             </View>
                         )}
                     </View>
-                    <View style={{ alignItems: 'center', rowGap: 4 }}>
-                        <Text style={[T.headlineSmall, { color: M.onPrimaryContainer, textAlign: 'center' }]} numberOfLines={2}>{nurse?.name ?? ' '}</Text>
-                        <Text style={[T.bodyMedium, { color: M.onPrimaryContainer }]}>Newborn Care Nurse</Text>
+                    {/* Name with a blue verified tick (this tab opens only for an approved nurse), then her ID. */}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 6, maxWidth: '100%' }}>
+                        <Text style={[T.headlineSmall, { color: M.onPrimaryContainer, textAlign: 'center', flexShrink: 1 }]} numberOfLines={2}>{nurse?.name ?? ' '}</Text>
+                        {nurse && <View accessible accessibilityLabel="Verified nurse"><Icon name="verified" size={24} color={M.primary} filled /></View>}
                     </View>
-                    {nurse && (
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-                            {/* Only the Nurse ID the care team typed in the Cradlewell dashboard; nothing until one is set. */}
-                            {!!nurse.staffId && <Chip label={`ID ${nurse.staffId}`} tone="grey" icon="id-card" style={{ backgroundColor: M.surfaceLowest }} />}
-                            <Chip label="Verified nurse" tone="green" icon="verified" />
-                        </View>
-                    )}
-                    <Button small kind="light" icon="edit" title="Edit profile" onPress={() => router.navigate('/myprofile')} />
+                    {/* Only the Nurse ID the care team typed in the Cradlewell dashboard; nothing until one is set. */}
+                    {/* Centred right under the name; editing is in "Personal details" below. */}
+                    {!!nurse?.staffId && <Chip label={`ID ${nurse.staffId}`} tone="grey" icon="id-card" style={{ backgroundColor: M.surfaceLowest, alignSelf: 'center', marginTop: -6 }} />}
                 </Card>
 
                 <SectionTitle>My account</SectionTitle>

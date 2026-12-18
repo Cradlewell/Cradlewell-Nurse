@@ -1,9 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import Toast from "react-native-toast-message";
-import { AxiosServices } from "../services/api";
+import { AxiosServices, clearSession } from "../services/api";
 import { forgetCradlewell, forgetPhone, getInbox } from "../services/cradlewell";
-import { stopTracking } from "../services/livelocation";
 
 const AuthContext = createContext();
 export const useAuth = () => useContext(AuthContext);
@@ -63,13 +62,12 @@ export const AuthProvider = ({ children }) => {
     }
 
     const nurseLogout = async () => {
-        await stopTracking().catch(() => {}); // her location is no longer shared
         await forgetPhone(); // before the Cradlewell sign-in is forgotten: it is needed to ask
-        await AsyncStorage.removeItem("token");
-        await AsyncStorage.removeItem('userPhoneNumber');
-        await forgetCradlewell();
+        await clearSession(); // stops sharing her location, forgets her sign-ins
         setToken("");
         setPhoneNumber("");
+        setCount(0);
+        setNotificationData([]);
     }
 
     return (

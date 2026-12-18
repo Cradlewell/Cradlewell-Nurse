@@ -9,12 +9,13 @@ import Toast from 'react-native-toast-message';
 import LoadingModal from '../../components/modals/loading';
 import ModableModal from '../../components/modals/modable';
 import { BackHeader, Button, Card, EmptyState, IconButton, IconTile, M, T } from '../../components/ui';
+import { useBackClose } from '../../components/BackButton';
 import { AxiosServices } from '../../services/api';
 import { getProfileChange } from '../../services/cradlewell';
 import { applyApprovedChange, MAX_DOCS, pickDocuments, sendDocumentDelete, sendNewDocuments, takeBackDocument } from '../../services/profilechange';
 
 // What her latest change does to her documents: added (new files) and removed (on her profile, not kept). Shown while
-// Cradlewell admin decides, or with the reason if not approved. Approved ones are saved to her profile by the app.
+// Cradlewell admin decides (not approved comes as a notification). Approved ones are saved to her profile by the app.
 // Each item: { kind: 'Add' | 'Delete', name, file? (a new file), path? (one on her profile) }, for taking it back.
 function docChanges(change) {
     if (!change?.after?.documents) return { added: [], removed: [], total: null };
@@ -64,6 +65,7 @@ const Mydocuments = () => {
     // Add documents: she picks files (several at once, or more with Add more), checks the list, then Send sends them
     // to Cradlewell admin; they appear in her documents once approved. Cancel drops the picked files.
     const [picked, setPicked] = useState([]);
+    useBackClose(picked.length > 0, () => setPicked([])); // Back: the chosen files are dropped first, like Cancel
     const pickMore = async () => {
         try {
             const files = await pickDocuments(MAX_DOCS - total - picked.length);
@@ -204,16 +206,7 @@ const Mydocuments = () => {
                             <Text style={T.bodyMedium}>{saving ? 'Approved. Updating your documents…' : 'Your documents change once Cradlewell admin approves. Tap ✕ to take one back.'}</Text>
                         </Card>
                     )}
-                    {change?.state === 'rejected' && changes.length > 0 && (
-                        <Card gap={6} style={OUTLINED}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8 }}>
-                                <Icon name="x-circle" size={18} color={M.error} />
-                                <Text style={T.titleMedium}>Not approved</Text>
-                            </View>
-                            {changes.map((d) => <ItemRow key={d.kind + (d.file ?? d.path)} label={d.kind} name={d.name} />)}
-                            <Text style={T.bodyMedium}>{`Your documents were not changed.${change.change.note ? ` Reason: ${change.change.note}` : ''}`}</Text>
-                        </Card>
-                    )}
+                    {/* Not approved: no card here; she gets a notification instead (nurse server, Profile edits). */}
 
                     {/* Files she picked, not sent yet: remove any, add more, cancel or send */}
                     {picked.length > 0 ? (

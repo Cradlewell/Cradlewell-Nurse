@@ -34,10 +34,6 @@ export async function registerForPushNotificationsAsync() {
 
         if (finalStatus !== 'granted') throw new Error('Permissions not granted for push notifications');
 
-        const projectId = Constants?.easConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
-
-        if (!projectId) throw new Error('Project ID not found');
-
         try {
             // The phone's FCM / APNs token, for the sign-in server's own notifications.
             return (await Notifications.getDevicePushTokenAsync()).data;

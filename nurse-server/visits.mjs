@@ -78,8 +78,25 @@ export async function nurseMonth(nurseId, month) {
   };
 }
 
-// Wrong PINs: 5 tries per visit and step, then 10 minutes' wait (4 digits must not be guessable).
-const tries = new Map();
+// Wrong PINs (table nurse_pin_tries): 5 tries per visit and step, then 10 minutes' wait; after 10 wrong in all, only
+// Cradlewell admin can unlock it (4 digits must not be guessable).
+const TRIES = 5, WAIT_MS = 10 * 60e3, MAX_TRIES = 10;
+const TRY_KEY = 'booking_id = ? AND date = ? AND step = ?';
+const capped = () => fail(423, 'Too many wrong PINs. Ask Cradlewell admin to unlock this visit.');
+const waitMsg = () => fail(429, 'Too many wrong PINs. Please wait 10 minutes and try again.');
+async function triesRefused(bookingId, date, step) {
+  const [[t]] = await db().query(`SELECT total, locked_until FROM nurse_pin_tries WHERE ${TRY_KEY}`, [bookingId, date, step]);
+  return !t ? null : t.total >= MAX_TRIES ? capped() : Number(t.locked_until) > Date.now() ? waitMsg() : null;
+}
+
+// POST /api/admin/visit-pin/unlock { bookingId, date, step }: clears the wrong PINs of that visit (both steps when no step).
+export async function unlockPin(body) {
+  const { bookingId, date, step } = body ?? {};
+  if (!bookingId || !/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) throw fail(400, 'bookingId and date are required.');
+  if (step != null && step !== 'check-in' && step !== 'check-out') throw fail(400, "step must be 'check-in' or 'check-out'.");
+  const [r] = await db().query(`DELETE FROM nurse_pin_tries WHERE booking_id = ? AND date = ?${step ? ' AND step = ?' : ''}`, [String(bookingId), date, ...(step ? [step] : [])]);
+  return { ok: true, unlocked: r.affectedRows > 0 };
+}
 
 // Checks the PIN the family gave her and records the check-in or check-out. Only the nurse assigned to the visit now
 // (usual or backup) is accepted. Answers { ok: true, ... } or { ok: false, error } for a wrong PIN.
@@ -92,9 +109,9 @@ export async function verifyPin({ bookingId, date, nurseId, pin, step = 'check-i
   // The booking id as stored, not as typed: the database may match "ab-1 " or "ab-1" to "AB-1", and neither the PIN lock
   // nor the PIN itself may change with the spelling.
   bookingId = s.booking_id;
-  const key = `${bookingId}|${date}|${step}`;
-  const wait = () => fail(429, 'Too many wrong PINs. Please wait 10 minutes and try again.');
-  if (tries.get(key)?.until > Date.now()) throw wait();
+  const key = [bookingId, date, step];
+  const refused = await triesRefused(...key);
+  if (refused) throw refused;
   const [[c]] = await db().query('SELECT * FROM shift_checks WHERE booking_id = ? AND date = ?', [bookingId, date]);
   if (step === 'check-out' && !c?.checked_in_at) throw fail(409, 'Check in first: this visit has not started yet.');
   if (step === 'check-in' && c?.checked_out_at) throw fail(409, 'This visit is already finished.');
@@ -109,17 +126,17 @@ export async function verifyPin({ bookingId, date, nurseId, pin, step = 'check-i
   if (absMin(now.date, now.time) < opens) {
     throw fail(409, `${step === 'check-in' ? 'Check-in' : 'Check-out'} opens at ${fmtTime(fromMin(opens))}, ${PIN_OPENS_BEFORE_MIN} minutes before the shift ${step === 'check-in' ? 'starts' : 'ends'}.`);
   }
-  // Counted and compared with no waiting in between, so PINs sent at the same moment cannot all get past the limit.
-  const t = tries.get(key) ?? { n: 0, until: 0 };
-  if (t.until > Date.now()) throw wait();
+  // Each try takes a place first (one UPDATE, so PINs sent at the same moment cannot all get past the limit), then is compared.
+  await db().query('INSERT IGNORE INTO nurse_pin_tries (booking_id, date, step) VALUES (?,?,?)', key);
+  const [took] = await db().query(`UPDATE nurse_pin_tries SET n = n + 1, total = total + 1 WHERE ${TRY_KEY}
+    AND n < ? AND total < ? AND (locked_until IS NULL OR locked_until <= ?)`, [...key, TRIES, MAX_TRIES, Date.now()]);
+  if (took.affectedRows !== 1) throw (await triesRefused(...key)) ?? waitMsg();
   if (String(pin ?? '').trim() !== visitPin(bookingId, date, step)) {
-    t.n += 1;
-    if (t.n >= 5) { t.n = 0; t.until = Date.now() + 10 * 60e3; }
-    tries.set(key, t);
-    if (tries.size > 5000) for (const [k, v] of tries) if (v.until <= Date.now() && !v.n) tries.delete(k);
+    // The 5th wrong one starts the wait (and n counts again from 0 after it).
+    await db().query(`UPDATE nurse_pin_tries SET n = 0, locked_until = ? WHERE ${TRY_KEY} AND n >= ?`, [Date.now() + WAIT_MS, ...key, TRIES]);
     return { ok: false, error: `That PIN is not right. Ask the family for the ${step} PIN shown in their Cradlewell app.` };
   }
-  tries.delete(key);
+  await db().query(`DELETE FROM nurse_pin_tries WHERE ${TRY_KEY}`, key);
   const at = `${now.date} ${now.time}:00`;
   const already = step === 'check-in' ? !!c?.checked_in_at : !!c?.checked_out_at;
   if (!already) {
@@ -181,18 +198,21 @@ function message(kind, visits) {
 }
 
 // Expo takes up to 100 messages per request. A phone that no longer takes notifications is forgotten.
+// A batch that fails is logged and the rest are still sent (never thrown: callers have already recorded them as sent).
 export async function push(messages) {
   if (process.env.NURSE_PUSH_TEST === '1') { testPushes.push(...messages); return; }
   for (let i = 0; i < messages.length; i += 100) {
     const batch = messages.slice(i, i + 100);
-    const r = await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST', body: JSON.stringify(batch), signal: AbortSignal.timeout(15000),
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    });
-    if (!r.ok) throw new Error(`Expo push answered ${r.status}`);
-    const { data = [] } = await r.json();
-    const gone = batch.filter((_, k) => data[k]?.details?.error === 'DeviceNotRegistered').map((m) => m.to);
-    if (gone.length) await db().query('DELETE FROM nurse_devices WHERE token IN (?)', [gone]);
+    try {
+      const r = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST', body: JSON.stringify(batch), signal: AbortSignal.timeout(15000),
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      });
+      if (!r.ok) throw new Error(`Expo push answered ${r.status}`);
+      const { data = [] } = await r.json();
+      const gone = batch.filter((_, k) => data[k]?.details?.error === 'DeviceNotRegistered').map((m) => m.to);
+      if (gone.length) await db().query('DELETE FROM nurse_devices WHERE token IN (?)', [gone]);
+    } catch (e) { console.log(`Push: ${batch.length} notification(s) not sent:`, e.message); }
   }
 }
 
@@ -225,12 +245,8 @@ export async function alertPass(now) {
     to: d.token, ...message(vs[0].kind, vs), sound: 'default', channelId: 'default', priority: 'high',
     data: { kind: vs[0].kind, bookingId: vs[0].bookingId, date: vs[0].date },
   })));
-  try {
-    if (messages.length) await push(messages);
-  } catch (e) { // not sent: tried again next minute
-    for (const a of mine) await db().query('DELETE FROM nurse_alerts WHERE booking_id = ? AND date = ? AND nurse_id = ? AND kind = ?', [a.bookingId, a.date, a.nurseId, a.kind]);
-    throw e;
-  }
+  // A push that fails is logged by push() and not sent again (its nurse_alerts rows stay), so no reminder goes twice.
+  if (messages.length) await push(messages);
   await db().query('DELETE FROM nurse_alerts WHERE date < ?', [addDays(now.date, -30)]);
   return messages;
 }

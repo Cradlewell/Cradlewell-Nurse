@@ -28,8 +28,7 @@ export default function TabsLayout() {
   return (
     <View style={{ flex: 1 }} onTouchStart={pageDown} onTouchEnd={up} onTouchCancel={pageCancel}
       onPointerDown={pageDown} onPointerUp={up} onPointerCancel={pageCancel}>
-    {/* history: Back goes to the tab she was on before, not straight to Home. */}
-    <Tabs backBehavior='history' tabBar={(props) => <CustomTabBar {...props} />}>
+    <Tabs tabBar={(props) => <CustomTabBar {...props} />}>
       <Tabs.Screen name='index' options={{ headerShown: false }} />
       <Tabs.Screen name='slots' options={{ headerShown: false }} />
       <Tabs.Screen name='attendance' options={{ headerShown: false }} />

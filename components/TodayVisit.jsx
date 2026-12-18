@@ -1,7 +1,8 @@
 // Home: today's visit card (status, shift, family, date, time, area) with Check in / Check out (the family's PIN).
 // Before the PIN can be entered, the button says when it opens.
 // Client location opens the map inside the app (visit-map) with her way to the family's home:
-// the exact spot when the family saved it in the Cradlewell app, otherwise the address.
+// the exact spot when the family saved it in the Cradlewell app, otherwise the address. Shown from 3 hours before the
+// shift starts until she checks in.
 import dayjs from 'dayjs';
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
@@ -9,6 +10,8 @@ import Toast from 'react-native-toast-message';
 import { Icon } from './Icon';
 import { backupLabel, Button, Card, Chip, InfoLine, M, RADIUS, shortAddress, T } from './ui';
 import { BlockedNote, fmtTime, usePinCheck } from './VisitCard';
+
+const MAP_BEFORE_MIN = 180; // the map button shows 3 hours before the shift starts
 
 // [label, chip tone, chip icon] for the status at the top of the card.
 function status(v) {
@@ -24,6 +27,8 @@ export default function TodayVisit({ visit: v, now, nurseName, onChanged }) {
     const { open, modal, checkIn } = usePinCheck(v, onChanged);
     const [label, tone, chipIcon] = status(v);
     const night = v.end <= v.start;
+    // Client location: from MAP_BEFORE_MIN before the shift starts until she checks in (now: server time, refreshed every 15 s).
+    const mapOpen = !v.checkedInAt && dayjs(`${now.date}T${now.time}`).isAfter(dayjs(`${v.date}T${v.start}`).subtract(MAP_BEFORE_MIN, 'minute'));
     const press = () => (v.open ? open() : Toast.show({ type: 'info', text1: `${checkIn ? 'Check-in' : 'Check-out'} opens at ${fmtTime(v.opensAt)}` }));
 
     return (
@@ -62,7 +67,7 @@ export default function TodayVisit({ visit: v, now, nurseName, onChanged }) {
             <View style={{ rowGap: 8 }}>
                 {v.blockedBy && <BlockedNote by={v.blockedBy} />}
                 {v.step !== 'done' && !v.blockedBy && <Button title={checkIn ? 'Check in' : 'Check out'} icon={checkIn ? 'log-in' : 'log-out'} onPress={press} />}
-                {!!(v.lat != null || v.address) && (
+                {mapOpen && !!(v.lat != null || v.address) && (
                     <Button kind="outline" icon="navigate" title="Client location" accessibilityLabel={`Show the way to ${v.family}'s home on the map`}
                         onPress={() => router.push({ pathname: '/visit-map', params: { bookingId: String(v.bookingId), date: v.date, nurse: nurseName ?? '', family: v.family, address: v.address ?? '', lat: v.lat ?? '', lng: v.lng ?? '' } })} />
                 )}

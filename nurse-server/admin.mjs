@@ -63,7 +63,7 @@ export function passOk(pass) {
   const secret = process.env.NURSE_SSO_SECRET ?? '';
   const m = /^(\d+)\.([\w-]+)\.([\w-]+)$/.exec(pass ?? '');
   const t = Math.floor(Date.now() / 1000);
-  if (secret.length < 16 || !m || Number(m[1]) < t || Number(m[1]) > t + 120 || usedPasses.has(pass)) return false;
+  if (secret.length < 16 || !m || Number(m[1]) < t || Number(m[1]) > t + 60 || usedPasses.has(pass)) return false;
   if (!same(m[3], createHmac('sha256', secret).update(`nurse-admin.${m[1]}.${m[2]}`).digest('base64url'))) return false;
   for (const [k, exp] of usedPasses) if (exp < t) usedPasses.delete(k);
   usedPasses.set(pass, Number(m[1]));

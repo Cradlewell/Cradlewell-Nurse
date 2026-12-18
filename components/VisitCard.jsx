@@ -2,7 +2,7 @@
 // The shift starts (or ends) only when the server accepts the PIN.
 import { Icon } from './Icon';
 import dayjs from 'dayjs';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { checkPin } from '../services/cradlewell';
@@ -23,10 +23,14 @@ export function usePinCheck(v, onChanged) {
     const [pinOpen, setPinOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [round, setRound] = useState(0); // a fresh, empty PIN box each time it opens
     const checkIn = v.step === 'check-in';
+    const sending = useRef(false); // a second tap while the PIN is being checked is ignored
 
     const submit = async (pin) => {
+        if (sending.current) return;
         if (!/^\d{4}$/.test(pin ?? '')) { setError('Enter the 4-digit PIN.'); return; }
+        sending.current = true;
         setLoading(true);
         try {
             const r = await checkPin({ bookingId: v.bookingId, date: v.date, step: v.step, pin });
@@ -38,12 +42,14 @@ export function usePinCheck(v, onChanged) {
         } catch (e) {
             setError(e.message);
         } finally {
+            sending.current = false;
             setLoading(false);
         }
     };
 
     const modal = (
         <OtpModal
+            key={round}
             visible={pinOpen}
             setModalVisible={setPinOpen}
             onSubmit={submit}
@@ -53,7 +59,7 @@ export function usePinCheck(v, onChanged) {
             title={checkIn ? 'Enter the check-in PIN the family gives you.' : 'Enter the check-out PIN the family gives you.'}
         />
     );
-    return { open: () => { setError(null); setPinOpen(true); }, modal, checkIn };
+    return { open: () => { setError(null); setRound((n) => n + 1); setPinOpen(true); }, modal, checkIn };
 }
 
 // Why check-in is locked: an earlier visit is still missing a PIN.

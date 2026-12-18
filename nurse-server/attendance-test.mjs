@@ -29,7 +29,8 @@ const offDay = [...Array(14).keys()].map((i) => addDays('2030-02-01', i)).find((
 const [[oldStart]] = await db().query('SELECT from_date FROM nurse_attendance_start WHERE nurse_id = ?', [p.id]);
 const cleanup = async () => {
   await db().query("DELETE FROM nurse_attendance WHERE nurse_id = ? AND date BETWEEN '2030-02-01' AND '2030-02-28'", [p.id]);
-  const [reqs] = await db().query("SELECT leave_id FROM nurse_leave_requests WHERE nurse_id = ? AND from_date >= '2030-02-01' AND from_date <= '2030-02-28'", [p.id]);
+  const [reqs] = await db().query(`SELECT k.leave_id FROM nurse_leave_links k JOIN nurse_leave_requests r ON r.id = k.request_id
+    WHERE r.nurse_id = ? AND r.from_date >= '2030-02-01' AND r.from_date <= '2030-02-28'`, [p.id]).catch(() => [[]]);
   for (const r of reqs) if (r.leave_id) await db().query('DELETE FROM leaves WHERE id = ?', [r.leave_id]);
   await db().query("DELETE FROM leaves WHERE pro_id = ? AND from_date BETWEEN '2030-02-01' AND '2030-02-28'", [p.id]);
   await db().query("DELETE k FROM nurse_leave_links k LEFT JOIN leaves l ON l.id = k.leave_id WHERE l.id IS NULL").catch(() => {});
@@ -84,6 +85,9 @@ try {
   const before = a.days.find((x) => x.date < d1 && working(x.date));
   if (before) { assert.equal(before.status, 'none'); ok('days before she started are not absent'); }
   if (offDay) { assert.equal(a.days.find((x) => x.date === offDay).status, 'off'); ok('weekly off day shows as off'); }
+  // Leave for today asked before she checks in (approved below, after she has checked in).
+  const today0 = await call('/api/app/nurse/leaves', { method: 'POST', token, body: { from: d1, to: d1, type: 'personal', reason: 'Asked early' } });
+  assert.equal(today0.leave?.status, 'pending'); ok('leave for today can be asked before checking in');
 
   // Day 1, 8:30 AM: open; marks; then the card is gone (state marked).
   await at(`${d1}T07:30`);
@@ -94,6 +98,11 @@ try {
   a = await call(`/api/app/nurse/attendance?month=${month}`, { token });
   assert.equal(a.today.state, 'marked'); assert.equal(a.counts.present, 1); ok('after marking: state marked, 1 present');
   assert.equal((await call('/api/app/nurse/attendance', { method: 'POST', token })).already, true); ok('marking twice is harmless');
+  // She checked in today, so leave starting today cannot be approved now; it can still be rejected.
+  const decide0 = (decision) => call('/api/admin/leave-requests/decide', { method: 'POST', headers: { ...admin, 'X-Admin': '1' }, body: { id: today0.leave.id, decision } });
+  const late0 = await decide0('approve');
+  assert.equal(late0.status, 409); assert.match(late0.error, /checked in today/); ok('approving leave from today after she checked in is refused');
+  assert.equal((await decide0('reject')).ok, true); ok('that request can still be rejected');
 
   // Day 2, 8:40 AM: not marked yet, so one reminder (also not repeated after a restart).
   const phoneTok = 'ExponentPushToken[attendance-test]';
@@ -161,7 +170,7 @@ try {
   assert.equal((await dec(req1.leave.id, 'approve')).ok, true); ok('approved');
   assert.ok((await version()) > v0); ok('approving tells the Cradlewell app to reload');
   assert.equal((await dec(req1.leave.id, 'reject')).status, 409); ok('a request is answered once');
-  const [[lv]] = await db().query('SELECT r.leave_id, l.kind FROM nurse_leave_requests r JOIN leaves l ON l.id = r.leave_id WHERE r.id = ?', [req1.leave.id]);
+  const [[lv]] = await db().query('SELECT l.kind FROM nurse_leave_links k JOIN leaves l ON l.id = k.leave_id WHERE k.request_id = ?', [req1.leave.id]);
   assert.equal(lv?.kind, 'leave'); ok('approved leave is in the Cradlewell leaves table');
   // Emergency leave for day 2 approved after day 2 was written absent: the absent mark goes.
   assert.equal((await dec(req2.leave.id, 'approve')).ok, true);
@@ -292,7 +301,7 @@ try {
   const mineNow = async () => (await call('/api/app/nurse/leaves', { token })).leaves.find((l) => l.id === req5.leave.id);
   const dayOf = async (d) => (await call(`/api/admin/day?date=${d}`, { headers: admin })).nurses.find((x) => x.id === p.id).status;
   assert.equal((await mineNow()).status, 'approved'); assert.equal(await dayOf(d11), 'leave'); ok('dashboard sync: approved leave is leave');
-  const [[row5]] = await db().query('SELECT leave_id FROM nurse_leave_requests WHERE id = ?', [req5.leave.id]);
+  const [[row5]] = await db().query('SELECT leave_id FROM nurse_leave_links WHERE request_id = ?', [req5.leave.id]);
   await db().query('UPDATE leaves SET to_date = ? WHERE id = ?', [d10, row5.leave_id]);
   assert.notEqual(await dayOf(d11), 'leave'); ok('dashboard sync: a day taken off in the dashboard is no longer leave');
   let m5 = await mineNow();

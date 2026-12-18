@@ -37,15 +37,18 @@ const REMIND_AT = process.env.TRAVEL_REMIND_AT ?? '20:00'; // the evening remind
 export const TRAVEL_SCHEMA = `CREATE TABLE IF NOT EXISTS nurse_travel_bills (
   id INT AUTO_INCREMENT PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL, date DATE NOT NULL,
   status VARCHAR(10) NOT NULL DEFAULT 'draft', amount DECIMAL(8,2) NULL, ocr_state VARCHAR(8) NOT NULL DEFAULT 'waiting',
-  ocr_amount DECIMAL(8,2) NULL, ocr_date DATE NULL, ocr_text VARCHAR(2000) NULL, note VARCHAR(200) NULL, photo MEDIUMBLOB NOT NULL,
+  ocr_amount DECIMAL(8,2) NULL, ocr_date DATE NULL, ocr_text VARCHAR(2000) NULL, note VARCHAR(200) NULL, photo MEDIUMBLOB NULL,
   photo_hash CHAR(64) NULL, copy_of INT NULL, uploaded_at DATETIME NOT NULL, decided_at DATETIME NULL, paid_at DATETIME NULL,
-  INDEX nurse_day (nurse_id, date), INDEX (status), INDEX (date), UNIQUE KEY photo_hash (photo_hash))`;
+  INDEX nurse_day (nurse_id, date), INDEX (status), INDEX (date), INDEX ocr_state (ocr_state), UNIQUE KEY photo_hash (photo_hash))`;
 // The table, brought up to date when it was made by an earlier version (2 bills a day, one per trip, no bill date).
 export async function travelSetup() {
   await db().query(TRAVEL_SCHEMA);
   await db().query(REQUEST_SCHEMA);
+  await db().query(REQUEST_PHOTO_SCHEMA);
   const done = (...codes) => (e) => { if (!codes.includes(e.errno)) throw e; }; // 1060 column there, 1061 index there, 1091 nothing to drop
   await db().query('ALTER TABLE nurse_travel_bills ADD COLUMN ocr_date DATE NULL AFTER ocr_amount').catch(done(1060));
+  // The time printed on the bill (seconds after midnight): two bills of hers less than 2 minutes apart are one trip.
+  await db().query('ALTER TABLE nurse_travel_bills ADD COLUMN ocr_time INT NULL AFTER ocr_date').catch(done(1060));
   await db().query('ALTER TABLE nurse_travel_requests ADD COLUMN paid_at DATETIME NULL AFTER decided_at').catch(done(1060));
   // Amounts in rupees and paise (₹41.04), not whole rupees.
   await db().query('ALTER TABLE nurse_travel_bills MODIFY amount DECIMAL(8,2) NULL, MODIFY ocr_amount DECIMAL(8,2) NULL');
@@ -55,8 +58,12 @@ export async function travelSetup() {
   // The same photo once only (photo_hash), and a bill that looks like one uploaded before (copy_of: that bill's id).
   await db().query('ALTER TABLE nurse_travel_bills ADD COLUMN photo_hash CHAR(64) NULL AFTER photo, ADD COLUMN copy_of INT NULL AFTER photo_hash').catch(done(1060));
   await db().query('ALTER TABLE nurse_travel_bills ADD UNIQUE KEY photo_hash (photo_hash)').catch(done(1061));
+  // The reader looks for waiting bills every minute; old photos are let go (photo NULL), so the column allows NULL.
+  await db().query('ALTER TABLE nurse_travel_bills ADD INDEX ocr_state (ocr_state)').catch(done(1061));
+  const [[col]] = await db().query("SHOW COLUMNS FROM nurse_travel_bills LIKE 'photo'");
+  if (col.Null === 'NO') await db().query('ALTER TABLE nurse_travel_bills MODIFY photo MEDIUMBLOB NULL');
   // Bills uploaded before photo_hash: hashed once; the later of two identical photos is marked a copy of the first.
-  const [old] = await db().query('SELECT id FROM nurse_travel_bills WHERE photo_hash IS NULL ORDER BY id');
+  const [old] = await db().query('SELECT id FROM nurse_travel_bills WHERE photo_hash IS NULL AND photo IS NOT NULL ORDER BY id');
   for (const { id } of old) {
     const [[b]] = await db().query('SELECT photo FROM nurse_travel_bills WHERE id = ?', [id]);
     const hash = createHash('sha256').update(b.photo).digest('hex');
@@ -71,6 +78,11 @@ export const REQUEST_SCHEMA = `CREATE TABLE IF NOT EXISTS nurse_travel_requests 
   id INT AUTO_INCREMENT PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL, date DATE NOT NULL, type VARCHAR(10) NOT NULL, other VARCHAR(80) NULL,
   details VARCHAR(500) NOT NULL, amount DECIMAL(8,2) NULL, status VARCHAR(10) NOT NULL DEFAULT 'open', reply VARCHAR(200) NULL,
   created_at DATETIME NOT NULL, decided_at DATETIME NULL, paid_at DATETIME NULL, INDEX nurse_day (nurse_id, date), INDEX (status))`;
+// The photo sent with a request (its own table, so the request lists do not carry photos). Let go like bill photos.
+export const REQUEST_PHOTO_SCHEMA = `CREATE TABLE IF NOT EXISTS nurse_travel_request_photos (
+  request_id INT PRIMARY KEY, photo MEDIUMBLOB NOT NULL)`;
+// has_photo for a request row read as r.
+const HAS_PHOTO = 'EXISTS(SELECT 1 FROM nurse_travel_request_photos x WHERE x.request_id = r.id) AS has_photo';
 
 // 'Fri, 13 Mar 2030'.
 const dayText = (d) => { const x = new Date(`${d}T00:00:00Z`); return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][x.getUTCDay()]}, ${x.getUTCDate()} ${MONTH_NAMES[x.getUTCMonth()]} ${x.getUTCFullYear()}`; };
@@ -195,7 +207,10 @@ const PAY_APP = /phone\s*pe|google\s*pay|\bg\s*pay\b|paytm|\bbhim\b|cred\s*pay|a
 const PAY_WORDS = /\bupi\b|transaction\s*id|upi\s*ref|paid\s*to\b|payment\s*(of|completed|successful)|money\s*sent|receiver'?s?\s*bank|transferred\s*to|debited\s*from|sent\s*to\b/i;
 const RIDE_APP = /\buber\b|rapido|\bola\b|namma\s*yatri|ride\s*(id|details|fare)|\btrip\b|driver/i;
 const TRANSIT = /b\.?\s?m[a-z]?\.?\s?t\.?\s?c|m[e3]tr[o0]|bmrc|namma\s*m/i; // "BMmTC": a stray letter read inside
-export const isPaymentShot = (text) => PAY_APP.test(text) || (PAY_WORDS.test(text) && !RIDE_APP.test(text));
+// A printed bus or metro ticket says how it was paid ("Total: ₹10.00 (UPI)") but is a ticket, not a screenshot: ticket
+// number, depot, fare class, a bus number plate (KA 57 F 4686, often misread "KALB7F4686").
+const TICKET = /\bt+\.?\s?no\b|ticket|depot|ordinary|express|vajra|conductor|\bwaybill|\bka\s?[0-9a-z]{2}\s?[a-z]{1,2}\s?\d{3,4}\b/i;
+export const isPaymentShot = (text) => PAY_APP.test(text) || (PAY_WORDS.test(text) && !RIDE_APP.test(text) && !TICKET.test(text));
 // true: not a payment screenshot, or one for BMTC / Metro.
 export const paymentOk = (text) => !isPaymentShot(text) || TRANSIT.test(text);
 
@@ -219,8 +234,16 @@ export async function readBill(photo, near) {
   const w = await getWorker();
   const passes = [];
   for (const [name, img, psm] of [['page', base.clone().sharpen(), '3'], ['black and white', base.clone().threshold(150), '6'], ['scattered', base.clone().sharpen(), '11']]) {
-    await w.setParameters({ tessedit_pageseg_mode: psm });
-    const text = (await w.recognize(await img.png().toBuffer())).data.text ?? '';
+    const png = await img.png().toBuffer();
+    let text;
+    try {
+      await w.setParameters({ tessedit_pageseg_mode: psm });
+      text = (await w.recognize(png)).data.text ?? '';
+    } catch (e) { // the worker may have crashed: the next read starts a new one
+      await w.terminate().catch(() => {});
+      worker = null;
+      throw e;
+    }
     passes.push({ name, text, scores: amountScores(text), amount: billAmount(text), date: billDate(text, near) });
   }
   const total = new Map();
@@ -237,19 +260,38 @@ export async function readBill(photo, near) {
 // them; the to and back ticket of a day (same fare, same date) do not.
 const marks = (text) => new Set(String(text ?? '').replace(/\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}/g, ' ').replace(/\d+\.\d{1,2}(?!\d)/g, ' ')
   .match(/\d{1,2}:\d{2}|\d{4,}/g) ?? []);
-// The id of an earlier bill (any nurse, last 8 weeks, not sent back) this one looks like: same amount, same date (or no date
-// read), and at least half of the smaller bill's ticket numbers and times (2 or more). A copy cannot be submitted or approved.
+// The id of another bill already read (any nurse, last 8 weeks, not sent back) this one looks like: same amount, same date
+// (or no date read), and at least half of the smaller bill's ticket numbers and times (2 or more). A copy cannot be
+// submitted or approved. Every other bill counts, older or newer (a new photo for a bill sent back can be a copy of a later
+// one). Bills are read one at a time and an unread bill has no amount, so the one read second is the copy; a bill already
+// marked a copy of this one is skipped, so two bills never mark each other.
 async function copyOf(b, amount, date, text) {
   const mine = marks(text);
   if (amount == null || mine.size < 2) return null;
-  const [rows] = await db().query(`SELECT id, ocr_text FROM nurse_travel_bills WHERE id < ? AND ocr_amount = ? AND (ocr_date = ? OR ocr_date IS NULL OR ? IS NULL)
-    AND status <> 'returned' AND date >= ? ORDER BY id`, [b.id, amount, date, date, addDays(b.date, -KEEP_DAYS)]);
+  const [rows] = await db().query(`SELECT id, ocr_text FROM nurse_travel_bills WHERE id <> ? AND (copy_of IS NULL OR copy_of <> ?) AND ocr_amount = ?
+    AND (ocr_date = ? OR ocr_date IS NULL OR ? IS NULL) AND status <> 'returned' AND date >= ? ORDER BY id`, [b.id, b.id, amount, date, date, addDays(b.date, -KEEP_DAYS)]);
   for (const r of rows) {
     const theirs = marks(r.ocr_text), shared = [...mine].filter((x) => theirs.has(x)).length;
     if (shared >= 2 && shared * 2 >= Math.min(mine.size, theirs.size)) return r.id;
   }
   return null;
 }
+
+// The time printed on a bill, in seconds after midnight, or null: "09:38:46" on a bus ticket, "9:38 pm" on a payment screenshot.
+// Only times with a colon (an amount like 10.00 is not a time), and only with seconds (a ticket's print time) or am/pm
+// (a payment's time). A bare "9:31" is the phone's clock at the top of a screenshot, not when she paid: no time then.
+export function billTime(text) {
+  const all = [...String(text ?? '').matchAll(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?![\d:])\s*([ap]\.?\s?m\b)?/gi)];
+  const m = all.find((x) => x[3]) ?? all.find((x) => x[4]);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const half = m[4]?.[0]?.toLowerCase();
+  if (half === 'p' && h < 12) h += 12;
+  if (half === 'a' && h === 12) h = 0;
+  return h * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0);
+}
+const TIME_GAP = 120; // two of her bills on one day are at least 2 minutes apart; closer is the same trip twice
+const hhmm = (sec) => `${String(Math.floor(sec / 3600)).padStart(2, '0')}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}`;
 
 // The first bill is removed, sent back or has a new photo: its copies are bills of their own again.
 const freeCopies = (id) => db().query('UPDATE nurse_travel_bills SET copy_of = NULL WHERE copy_of = ?', [id]);
@@ -258,22 +300,37 @@ const freeCopies = (id) => db().query('UPDATE nurse_travel_bills SET copy_of = N
 let lane = Promise.resolve();
 const readQueued = (photo, near) => { const p = lane.then(() => readBill(photo, near)); lane = p.catch(() => {}); return p; };
 
+// Photos are kept 90 days after a bill is paid or sent back: then the photo goes (the bill and its amounts stay).
+// At most once a day.
+const PHOTO_DAYS = 90;
+let cleanedOn = '';
+async function dropOldPhotos() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (cleanedOn === today) return;
+  cleanedOn = today;
+  await db().query(`UPDATE nurse_travel_bills SET photo = NULL WHERE photo IS NOT NULL AND status IN ('paid','returned')
+    AND ocr_state <> 'waiting' AND date < CURDATE() - INTERVAL ${PHOTO_DAYS} DAY`);
+  await db().query(`DELETE x FROM nurse_travel_request_photos x JOIN nurse_travel_requests r ON r.id = x.request_id
+    WHERE r.status IN ('paid','declined','rejected') AND r.date < CURDATE() - INTERVAL ${PHOTO_DAYS} DAY`);
+}
+
 let reading = false;
 // Reads every bill still waiting (also those left by a restart), one at a time. Called after each upload, at start and
-// once a minute.
+// once a minute; also lets old photos go, once a day.
 export async function ocrPass() {
+  await dropOldPhotos().catch((e) => console.log('Old bill photos could not be removed:', e.message));
   if (reading || process.env.NURSE_OCR === '0') return;
   reading = true;
   try {
     for (;;) {
       const [[b]] = await db().query("SELECT id, date, photo FROM nurse_travel_bills WHERE ocr_state = 'waiting' ORDER BY id LIMIT 1");
       if (!b) break;
-      let state = 'done', text = '', amount = null, date = null;
-      try { ({ text, amount, date } = await readQueued(b.photo, b.date)); } catch (e) { state = 'failed'; console.log(`Bill ${b.id}: could not read it: ${e.message}`); }
+      let state = 'done', text = '', amount = null, date = null, time = null;
+      try { const r = await readQueued(b.photo, b.date); ({ text, amount, date } = r); time = billTime(r.passes.map((p) => p.text).join('\n')); } catch (e) { state = 'failed'; console.log(`Bill ${b.id}: could not read it: ${e.message}`); }
       const copy = await copyOf(b, amount, date, text);
       // Only if the photo was not replaced meanwhile (a new upload sets it waiting again with a new photo).
-      await db().query("UPDATE nurse_travel_bills SET ocr_state = ?, ocr_text = ?, ocr_amount = ?, ocr_date = ?, copy_of = ? WHERE id = ? AND ocr_state = 'waiting'",
-        [state, text.slice(0, 2000), amount, date, copy, b.id]);
+      await db().query("UPDATE nurse_travel_bills SET ocr_state = ?, ocr_text = ?, ocr_amount = ?, ocr_date = ?, ocr_time = ?, copy_of = ? WHERE id = ? AND ocr_state = 'waiting'",
+        [state, text.slice(0, 2000), amount, date, time, copy, b.id]);
     }
   } finally { reading = false; }
 }
@@ -293,13 +350,13 @@ const COLS = 'id, nurse_id, date, status, amount, ocr_state, ocr_amount, ocr_dat
 export async function myBills(nurseId, t) {
   const [rows] = await db().query(`SELECT ${COLS} FROM nurse_travel_bills WHERE nurse_id = ? AND date >= ? ORDER BY date DESC, id`,
     [nurseId, weekOf(addDays(t.date, -KEEP_DAYS))]);
-  const [reqs] = await db().query(`SELECT * FROM nurse_travel_requests WHERE nurse_id = ? AND date >= ? ORDER BY id DESC`, [nurseId, weekOf(addDays(t.date, -KEEP_DAYS))]);
+  const [reqs] = await db().query(`SELECT r.*, ${HAS_PHOTO} FROM nurse_travel_requests r WHERE nurse_id = ? AND date >= ? ORDER BY id DESC`, [nurseId, weekOf(addDays(t.date, -KEEP_DAYS))]);
   return { now: t, from: addDays(t.date, -(UPLOAD_DAYS - 1)), limits: LIMITS, bills: rows.map(billOut), requests: reqs.map(requestOut) };
 }
 
 // POST { date, file: { name, data (base64) }, replace?: id }: a JPG, PNG or WebP photo under 8 MB. A new bill for that
-// day (at most 10 a day), or with replace a new photo for one of her bills that is a draft, waits or was sent back (an
-// approved or paid bill cannot be replaced). The photo is a draft until she submits the day.
+// day (at most 10 a day), or with replace a new photo for one of her bills not submitted yet or sent back (a
+// submitted, approved or paid bill cannot be replaced). The photo is a draft until she submits the day.
 // Read before it is kept (a few seconds): refused when no date is found on it, the date is another day, or it is a copy
 // of a bill already uploaded. Reading broken: refused, try again (NURSE_OCR=0, development only: added unread).
 export async function uploadBill(nurseId, body, t) {
@@ -323,7 +380,7 @@ export async function uploadBill(nurseId, body, t) {
   if (replace != null) {
     const [[old]] = await db().query('SELECT status FROM nurse_travel_bills WHERE id = ? AND nurse_id = ? AND date = ?', [replace, nurseId, date]);
     if (!old) throw fail(404, 'Bill not found.');
-    if (!['draft', 'pending', 'returned'].includes(old.status)) throw fail(409, 'This bill is already approved.');
+    if (!['draft', 'returned'].includes(old.status)) throw fail(409, old.status === 'pending' ? 'This bill is submitted. It cannot be changed now.' : 'This bill is already approved.');
   } else {
     const [[c]] = await db().query('SELECT COUNT(*) AS n FROM nurse_travel_bills WHERE nurse_id = ? AND date = ?', [nurseId, date]);
     if (c.n >= DAY_MAX) throw fail(400, `At most ${DAY_MAX} bills a day.`);
@@ -339,8 +396,12 @@ export async function uploadBill(nurseId, body, t) {
       console.log(`A bill for ${date} could not be read: ${e.message}`);
       throw fail(503, 'The bill could not be read just now. Please try again in a minute.');
     }
+    // What was read, in the server log, so a refused bill can be looked into.
+    console.log(`Bill for ${date}: read date ${ocr.date ?? 'none'}, amount ${ocr.amount ?? 'none'}, payment app ${paymentOk(ocrAll) ? 'ok' : 'not BMTC/Metro'}. Text: ${ocrAll.replace(/\s+/g, ' ').slice(0, 300)}`);
     if (!paymentOk(ocrAll)) throw fail(422, 'This payment screenshot is not for BMTC or Metro. Only BMTC bus and Metro payments can be uploaded as payment screenshots.');
+    // The date and the amount must both be read; a bill without either is not added (any ticket, BMTC included).
     if (!ocr.date) throw fail(422, 'No date could be read on this bill. Take a clear photo where the date is visible, or upload a bill that shows its date.');
+    if (ocr.amount == null) throw fail(422, 'No amount could be read on this bill. Take a clear photo where the fare is visible.');
   }
   if (ocr.date && ocr.date !== date) {
     throw fail(422, `This bill is dated ${dayText(ocr.date)}, not ${dayText(date)}.`);
@@ -353,18 +414,26 @@ export async function uploadBill(nurseId, body, t) {
         : 'This bill was already uploaded by another nurse.');
     }
   }
-  const read = [ocr.state, ocr.text, ocr.amount, ocr.date];
+  // Another of her bills dated the same day, less than 2 minutes from this one: refused.
+  const at = ocr.date ? billTime(ocrAll || ocr.text) : null;
+  if (at != null) {
+    const [mine] = await db().query(`SELECT id, ocr_time, ocr_text FROM nurse_travel_bills WHERE nurse_id = ? AND ocr_date = ? AND id <> ? AND status <> 'returned'`,
+      [nurseId, ocr.date, replace ?? 0]);
+    const near = mine.map((r) => r.ocr_time ?? billTime(r.ocr_text)).find((x) => x != null && Math.abs(x - at) < TIME_GAP);
+    if (near != null) throw fail(409, `You already have a bill at ${hhmm(near)} on ${dayText(ocr.date)}. Bills must be at least 2 minutes apart.`);
+  }
+  const read = [ocr.state, ocr.text, ocr.amount, ocr.date, at];
   let id;
   if (replace != null) {
     id = replace;
     const [r] = await db().query(`UPDATE nurse_travel_bills SET photo = ?, photo_hash = ?, copy_of = NULL, uploaded_at = NOW(), status = 'draft', amount = NULL, note = NULL,
-      decided_at = NULL, ocr_state = ?, ocr_text = ?, ocr_amount = ?, ocr_date = ? WHERE id = ? AND status IN ('draft','pending','returned')`, [photo, hash, ...read, id]).catch(once);
-    if (!r.affectedRows) throw fail(409, 'This bill is already approved.');
+      decided_at = NULL, ocr_state = ?, ocr_text = ?, ocr_amount = ?, ocr_date = ?, ocr_time = ? WHERE id = ? AND status IN ('draft','returned')`, [photo, hash, ...read, id]).catch(once);
+    if (!r.affectedRows) throw fail(409, 'This bill is submitted or approved. It cannot be changed now.');
     await freeCopies(id);
   } else {
     // Added only while the day has fewer than 10 (one statement, so two uploads at once cannot make 11).
-    const [r] = await db().query(`INSERT INTO nurse_travel_bills (nurse_id, date, photo, photo_hash, status, uploaded_at, ocr_state, ocr_text, ocr_amount, ocr_date)
-      SELECT ?, ?, ?, ?, 'draft', NOW(), ?, ?, ?, ? FROM DUAL
+    const [r] = await db().query(`INSERT INTO nurse_travel_bills (nurse_id, date, photo, photo_hash, status, uploaded_at, ocr_state, ocr_text, ocr_amount, ocr_date, ocr_time)
+      SELECT ?, ?, ?, ?, 'draft', NOW(), ?, ?, ?, ?, ? FROM DUAL
       WHERE (SELECT COUNT(*) FROM nurse_travel_bills WHERE nurse_id = ? AND date = ?) < ?`, [nurseId, date, photo, hash, ...read, nurseId, date, DAY_MAX]).catch(once);
     if (!r.affectedRows) throw fail(400, `At most ${DAY_MAX} bills a day.`);
     id = r.insertId;
@@ -400,7 +469,15 @@ export async function submitDay(nurseId, body, t) {
 export async function billPhoto(id, nurseId) {
   const [[r]] = await db().query('SELECT id, nurse_id, date, photo FROM nurse_travel_bills WHERE id = ?', [Number(id) || 0]);
   if (!r || (nurseId && r.nurse_id !== nurseId)) throw fail(404, 'Photo not found.');
+  if (!r.photo) throw fail(404, 'Photo no longer kept.'); // let go 90 days after the bill was paid or sent back
   return { data: r.photo, type: 'image/jpeg', name: `bill-${r.date}-${r.id}.jpg` };
+}
+// The photo sent with a request: hers only (nurseId), or any for admin (no nurseId).
+export async function requestPhoto(id, nurseId) {
+  const [[r]] = await db().query(`SELECT r.id, r.nurse_id, r.date, x.photo FROM nurse_travel_requests r
+    LEFT JOIN nurse_travel_request_photos x ON x.request_id = r.id WHERE r.id = ?`, [Number(id) || 0]);
+  if (!r || (nurseId && r.nurse_id !== nurseId) || !r.photo) throw fail(404, 'Photo not found.');
+  return { data: r.photo, type: 'image/jpeg', name: `request-${r.date}-${r.id}.jpg` };
 }
 
 // ---- Cradlewell admin --------------------------------------------------------------------------------------------------
@@ -414,7 +491,7 @@ export async function adminWeek(week, t) {
     WHERE b.date BETWEEN ? AND ? AND b.status <> 'draft' ORDER BY p.name, b.date, b.id`, [mon, addDays(mon, 6)]);
   const [[w]] = await db().query("SELECT COUNT(*) AS n FROM nurse_travel_bills WHERE status = 'pending'");
   // Requests: every one still open (any week), and the answered ones of this week.
-  const [reqs] = await db().query(`SELECT r.*, p.name, p.phone FROM nurse_travel_requests r LEFT JOIN professionals p ON p.id = r.nurse_id
+  const [reqs] = await db().query(`SELECT r.*, ${HAS_PHOTO}, p.name, p.phone FROM nurse_travel_requests r LEFT JOIN professionals p ON p.id = r.nurse_id
     WHERE r.status = 'open' OR r.date BETWEEN ? AND ? ORDER BY r.status = 'open' DESC, r.created_at DESC`, [mon, addDays(mon, 6)]);
   const nurses = new Map();
   const nurseOf = (r) => nurses.get(r.nurse_id) ?? { nurseId: r.nurse_id, name: r.name ?? r.nurse_id, phone: r.phone ?? '', bills: [], approved: 0, paid: 0, waiting: 0, returned: 0, fromRequests: 0 };
@@ -446,18 +523,22 @@ export async function adminWeek(week, t) {
     openRequests: reqs.filter((r) => r.status === 'open').length };
 }
 
-// { id, decision: 'approve', amount } or { id, decision: 'return', note }. Only a waiting bill; she is told when one is
-// sent back.
+// { id, uploadedAt, decision: 'approve', amount } or { id, uploadedAt, decision: 'return', note }. Only a waiting bill,
+// and only the photo admin saw (uploadedAt as the page got it: a new photo since changes it); she is told the answer.
 export async function decideBill(body) {
-  const id = Number(body?.id) || 0, decision = body?.decision;
+  const id = Number(body?.id) || 0, decision = body?.decision, at = String(body?.uploadedAt ?? '');
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(at)) throw fail(400, 'uploadedAt is missing. Reload the page.');
+  // Nothing changed: why (a new photo, a copy, or already answered).
+  const why = async () => {
+    const [[c]] = await db().query("SELECT copy_of, uploaded_at FROM nurse_travel_bills WHERE id = ? AND status = 'pending'", [id]);
+    if (c && c.uploaded_at !== at) return fail(409, 'This bill has a new photo. Reload and check it again.');
+    return fail(409, c?.copy_of && decision === 'approve' ? 'This bill is a copy of one already uploaded, so it cannot be approved. Send it back.' : 'This bill was already answered or uploaded again. Reload the page.');
+  };
   if (decision === 'approve') {
     const amount = Number(body?.amount);
     if (!/^\d{1,5}(\.\d{1,2})?$/.test(String(body?.amount ?? '').trim()) || amount <= 0 || amount > MAX_AMOUNT) throw fail(400, `Type the amount in rupees, with paise if any (for example 41.04), up to ${MAX_AMOUNT}.`);
-    const [r] = await db().query("UPDATE nurse_travel_bills SET status = 'approved', amount = ?, note = NULL, decided_at = NOW() WHERE id = ? AND status = 'pending' AND copy_of IS NULL", [amount, id]);
-    if (!r.affectedRows) {
-      const [[c]] = await db().query("SELECT copy_of FROM nurse_travel_bills WHERE id = ? AND status = 'pending'", [id]);
-      throw fail(409, c?.copy_of ? 'This bill is a copy of one already uploaded, so it cannot be approved. Send it back.' : 'This bill was already answered or uploaded again. Reload the page.');
-    }
+    const [r] = await db().query("UPDATE nurse_travel_bills SET status = 'approved', amount = ?, note = NULL, decided_at = NOW() WHERE id = ? AND status = 'pending' AND copy_of IS NULL AND uploaded_at = ?", [amount, id, at]);
+    if (!r.affectedRows) throw await why();
     const [[b]] = await db().query('SELECT nurse_id, date FROM nurse_travel_bills WHERE id = ?', [id]);
     await tell(b.nurse_id, 'Travel bill approved', `Your travel bill for ${dayText(b.date)} is approved: ${rs(amount)}.`);
     return { ok: true };
@@ -465,8 +546,8 @@ export async function decideBill(body) {
   if (decision !== 'return') throw fail(400, 'decision must be approve or return.');
   const note = String(body?.note ?? '').trim().slice(0, 200);
   if (note.length < 3) throw fail(400, 'Write why the bill is sent back, for example: too blurry to read.');
-  const [r] = await db().query("UPDATE nurse_travel_bills SET status = 'returned', amount = NULL, note = ?, decided_at = NOW() WHERE id = ? AND status = 'pending'", [note, id]);
-  if (!r.affectedRows) throw fail(409, 'This bill was already answered or uploaded again. Reload the page.');
+  const [r] = await db().query("UPDATE nurse_travel_bills SET status = 'returned', amount = NULL, note = ?, decided_at = NOW() WHERE id = ? AND status = 'pending' AND uploaded_at = ?", [note, id, at]);
+  if (!r.affectedRows) throw await why();
   await freeCopies(id);
   const [[b]] = await db().query('SELECT nurse_id, date FROM nurse_travel_bills WHERE id = ?', [id]);
   await tell(b.nurse_id, 'Travel bill sent back', `Your travel bill for ${dayText(b.date)}: ${note} Please upload it again.`);
@@ -479,12 +560,19 @@ export async function markPaid(body) {
   const week = String(body?.week ?? '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(week) || weekOf(week) !== week) throw fail(400, 'week must be a Monday (YYYY-MM-DD).');
   const nurseId = String(body?.nurseId ?? '');
-  // The rows this click pays, chosen first, so the total told to her is exactly what it paid.
-  const [bills] = await db().query("SELECT id, amount FROM nurse_travel_bills WHERE nurse_id = ? AND date BETWEEN ? AND ? AND status = 'approved'", [nurseId, week, addDays(week, 6)]);
-  const [reqs] = await db().query("SELECT id, amount FROM nurse_travel_requests WHERE nurse_id = ? AND date BETWEEN ? AND ? AND status = 'accepted' AND amount > 0", [nurseId, week, addDays(week, 6)]);
-  if (!bills.length && !reqs.length) throw fail(409, 'Nothing approved to pay for this nurse and week.');
-  if (bills.length) await db().query("UPDATE nurse_travel_bills SET status = 'paid', paid_at = NOW() WHERE id IN (?) AND status = 'approved'", [bills.map((x) => x.id)]);
-  if (reqs.length) await db().query("UPDATE nurse_travel_requests SET status = 'paid', paid_at = NOW() WHERE id IN (?) AND status = 'accepted'", [reqs.map((x) => x.id)]);
+  // The rows this click pays, chosen and locked first (FOR UPDATE), so the total told to her is exactly what it paid, and a
+  // second click at the same moment waits, then finds nothing left to pay (she is told once).
+  const c = await db().getConnection();
+  let bills, reqs;
+  try {
+    await c.beginTransaction();
+    [bills] = await c.query("SELECT id, amount FROM nurse_travel_bills WHERE nurse_id = ? AND date BETWEEN ? AND ? AND status = 'approved' FOR UPDATE", [nurseId, week, addDays(week, 6)]);
+    [reqs] = await c.query("SELECT id, amount FROM nurse_travel_requests WHERE nurse_id = ? AND date BETWEEN ? AND ? AND status = 'accepted' AND amount > 0 FOR UPDATE", [nurseId, week, addDays(week, 6)]);
+    if (!bills.length && !reqs.length) throw fail(409, 'Nothing approved to pay for this nurse and week.');
+    if (bills.length) await c.query("UPDATE nurse_travel_bills SET status = 'paid', paid_at = NOW() WHERE id IN (?)", [bills.map((x) => x.id)]);
+    if (reqs.length) await c.query("UPDATE nurse_travel_requests SET status = 'paid', paid_at = NOW() WHERE id IN (?)", [reqs.map((x) => x.id)]);
+    await c.commit();
+  } catch (e) { await c.rollback().catch(() => {}); throw e; } finally { c.release(); }
   const total = paise([...bills, ...reqs].reduce((t, x) => t + Math.round(Number(x.amount) * 100), 0) / 100);
   const what = [bills.length && `${bills.length} travel bill${bills.length === 1 ? '' : 's'}`, reqs.length && `${reqs.length} request${reqs.length === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
   await tell(nurseId, 'Travel allowance paid', `${rs(total)} for ${what} of the week from ${dayText(week)} is paid.`);
@@ -522,12 +610,13 @@ export async function travelReminderPass(t) {
 // What a request can be about (the app shows the same list; 'other' asks her what it is).
 export const REQUEST_TYPES = { date: 'Bill dated a different day', nobill: 'Travelled without a bill', amount: 'Amount read is wrong',
   unread: 'Bill could not be read', limit: 'Allow more than the limit', other: 'Other' };
-const OPEN_A_DAY = 5; // open requests about one day
 const requestOut = (r) => ({ id: r.id, date: r.date, type: r.type, label: r.type === 'other' ? r.other : REQUEST_TYPES[r.type] ?? r.type,
   other: r.other ?? null, details: r.details, amount: money(r.amount), status: r.status, reply: r.reply ?? null,
-  createdAt: r.created_at, decidedAt: r.decided_at ?? null, paidAt: r.paid_at ?? null });
+  createdAt: r.created_at, decidedAt: r.decided_at ?? null, paidAt: r.paid_at ?? null, hasPhoto: !!r.has_photo });
+// A photo of the bill is needed, except when there is no bill (travelled without one) or the request is something else.
+const PHOTO_OPTIONAL = ['nobill', 'other'];
 
-// POST { date, type, other (when type is 'other': what it is), details?, amount? }: a request about her travel on that day
+// POST { date, type, other (when type is 'other': what it is), details?, amount, file: { name, data } (the bill photo) }: a request about her travel on that day
 // (today or the 8 weeks before). { request }.
 export async function sendRequest(nurseId, body, t) {
   const date = String(body?.date ?? ''), type = String(body?.type ?? '');
@@ -539,17 +628,27 @@ export async function sendRequest(nurseId, body, t) {
   const details = String(body?.details ?? '').trim();
   if (details.length > 500) throw fail(400, 'The details can be at most 500 letters.');
   const raw = body?.amount == null ? '' : String(body.amount).trim();
-  if (raw && (!/^\d{1,5}(\.\d{1,2})?$/.test(raw) || Number(raw) <= 0 || Number(raw) > MAX_AMOUNT)) throw fail(400, `The amount: rupees, with paise if any (for example 41.04), up to ${MAX_AMOUNT}.`);
-  // The same request twice for one day (waiting or accepted) is refused, so one bill is not asked for, or paid, twice.
-  const [[same]] = await db().query(`SELECT status FROM nurse_travel_requests WHERE nurse_id = ? AND date = ? AND type = ? AND status IN ('open','accepted','paid')
-    AND (type <> 'other' OR other = ?) LIMIT 1`, [nurseId, date, type, other ?? '']);
-  if (same) throw fail(409, same.status === 'open' ? 'You already sent this request for this day. Wait for admin to answer it.' : 'This request for this day was already accepted.');
-  // At most 5 open about one day (one statement, so two sends at once cannot make 6).
-  const [r] = await db().query(`INSERT INTO nurse_travel_requests (nurse_id, date, type, other, details, amount, created_at)
-    SELECT ?, ?, ?, ?, ?, ?, NOW() FROM DUAL WHERE (SELECT COUNT(*) FROM nurse_travel_requests WHERE nurse_id = ? AND date = ? AND status = 'open') < ?`,
-    [nurseId, date, type, other, details, raw ? Number(raw) : null, nurseId, date, OPEN_A_DAY]);
-  if (!r.affectedRows) throw fail(409, `You already have ${OPEN_A_DAY} requests waiting for this day. Wait for admin to answer them.`);
-  const [[row]] = await db().query('SELECT * FROM nurse_travel_requests WHERE id = ?', [r.insertId]);
+  if (!raw) throw fail(400, 'Write the amount you are asking for, in rupees.');
+  if ((!/^\d{1,5}(\.\d{1,2})?$/.test(raw) || Number(raw) <= 0 || Number(raw) > MAX_AMOUNT)) throw fail(400, `The amount: rupees, with paise if any (for example 41.04), up to ${MAX_AMOUNT}.`);
+  let photo = null;
+  if (body?.file) {
+    const f = decode(body.file, ['jpg', 'png', 'webp'], 8, 'photo');
+    try {
+      photo = await sharp(f.data).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+    } catch { throw fail(400, 'This photo could not be opened. Please take it again.'); }
+  }
+  if (!photo && !PHOTO_OPTIONAL.includes(type)) throw fail(400, 'Add a photo of the bill.');
+  // Any number of requests, also the same kind again for one day: admin decides each one (a request with the same amount
+  // as a bill of hers that day is flagged on the admin page).
+  const [r] = await db().query('INSERT INTO nurse_travel_requests (nurse_id, date, type, other, details, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())',
+    [nurseId, date, type, other, details, raw ? Number(raw) : null]);
+  if (photo) {
+    try { await db().query('INSERT INTO nurse_travel_request_photos (request_id, photo) VALUES (?, ?)', [r.insertId, photo]); } catch (e) {
+      await db().query('DELETE FROM nurse_travel_requests WHERE id = ?', [r.insertId]); // no request without its photo
+      throw e;
+    }
+  }
+  const [[row]] = await db().query(`SELECT r.*, ${HAS_PHOTO} FROM nurse_travel_requests r WHERE id = ?`, [r.insertId]);
   return { request: requestOut(row) };
 }
 

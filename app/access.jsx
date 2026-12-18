@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import AccessGate from '../components/AccessGate';
+import { openLaunchNotification } from '../context/notificationcontext';
 import { checkAccess } from '../services/cradlewell';
 
 export default function Access() {
@@ -15,7 +16,11 @@ export default function Access() {
     }, []);
 
     useEffect(() => { checkAccess().then(setAccess); }, []);
-    useEffect(() => { if (access?.ok) router.replace('/(tabs)'); }, [access]);
+    useEffect(() => {
+        if (!access?.ok) return;
+        router.replace('/(tabs)');
+        openLaunchNotification(); // a notification tap that opened the app goes where it points, after the tabs
+    }, [access]);
     useEffect(() => {
         if (!access || access.ok) return;
         const sub = AppState.addEventListener('change', (s) => { if (s === 'active') check(); });

@@ -9,7 +9,7 @@ import sharp from 'sharp';
 const DB = process.env.MYSQL_DATABASE;
 if (!DB || !/test/.test(DB)) { console.error('Set MYSQL_DATABASE to a test database (its name must contain "test").'); process.exit(1); }
 const { db, setup, mobile10 } = await import('./lib.mjs');
-const { travelSetup, billAmount, billDate, weekOf, paymentOk } = await import('./travel.mjs');
+const { travelSetup, billAmount, billDate, billTime, weekOf, paymentOk } = await import('./travel.mjs');
 await setup();
 await travelSetup();
 
@@ -51,6 +51,14 @@ assert.equal(paymentOk('Google Pay\nPaid to NAMMA METRO\n₹60'), true); assert.
 assert.equal(paymentOk('PhonePe\nPaid to Ramesh Kumar\n₹50\nUPI Ref No 3321'), false); assert.equal(paymentOk('Google Pay\nPaid to Sri Sai Fuels\n₹200'), false);
 assert.equal(paymentOk('Payment of ₹120 completed\nTo: Hotel Annapoorna\nUPI transaction ID 51234'), false); ok('payment screenshot: to anyone else, refused');
 assert.equal(paymentOk(UBER + '\nPaid by UPI'), true); assert.equal(paymentOk(RAPIDO), true); assert.equal(paymentOk('KSRTC\nTicket 1234\nRs 573'), true); ok('cab app screenshots and tickets are not payment screenshots');
+assert.equal(paymentOk('T No:21746A62633 366L/1\n18/12/26 09:38:46\nGurappanapalya TO Bilekahalli\nAD: 1x₹10.00 = ₹10.00\nTotal: ₹10.00 (UPI)\nOrdinary KA57F4686 11268'), true);
+assert.equal(paymentOk('TT No:21746A62633 3660/1 18/12/26 Total: ¥10.00 (UPI) Ordinary KALB7F4686 11268'), true); ok('a printed BMTC ticket paid by UPI is a ticket');
+assert.equal(paymentOk('PhonePe\nPaid to Ramesh Kumar\nTicket booking\n₹50'), false); ok('a payment app screenshot stays one even if it says ticket');
+assert.equal(billTime('T No:21746A62633 366L/1\n18/12/26 09:38:46\nTotal: ₹10.00 (UPI)'), 9 * 3600 + 38 * 60 + 46);
+assert.equal(billTime('Paid to BMTC\n18 Dec 2026, 9:38 pm\n₹10.00'), 21 * 3600 + 38 * 60); assert.equal(billTime('Total ₹10.00 T No:21746'), null);
+assert.equal(billTime('12:05 am 18 Dec'), 5 * 60);
+assert.equal(billTime('9:31 4G 80%\nPaid to BMTC\n₹10\n18 Dec 2026, 9:02 am'), 9 * 3600 + 2 * 60); // not the phone's clock
+assert.equal(billTime('9:31 4G 80%\nPaid to BMTC\n₹10\n18 Dec 2026'), null); ok('bill time: read from the ticket or screenshot, never from an amount');
 assert.equal(weekOf('2030-03-13'), '2030-03-11'); assert.equal(weekOf('2030-03-17'), '2030-03-11'); assert.equal(weekOf('2030-03-11'), '2030-03-11'); ok('weeks run Monday to Sunday');
 
 // ---- the server ----
@@ -63,6 +71,7 @@ const cleanup = async () => {
   await db().query("DELETE FROM nurse_travel_bills WHERE nurse_id = ? AND date BETWEEN '2030-03-01' AND '2030-03-31'", [p.id]);
   await db().query("DELETE FROM nurse_alerts WHERE booking_id = 'travel' AND nurse_id = ? AND date BETWEEN '2030-03-01' AND '2030-03-31'", [p.id]);
   await db().query('DELETE FROM nurse_devices WHERE token = ?', [PHONE_TOK]);
+  await db().query("DELETE x FROM nurse_travel_request_photos x JOIN nurse_travel_requests r ON r.id = x.request_id WHERE r.nurse_id = ? AND r.date BETWEEN '2030-01-01' AND '2030-03-31'", [p.id]).catch(() => {});
   await db().query("DELETE FROM nurse_travel_requests WHERE nurse_id = ? AND date BETWEEN '2030-01-01' AND '2030-03-31'", [p.id]);
 };
 await cleanup();
@@ -126,6 +135,10 @@ try {
   assert.equal(older.status, 422); assert.match(older.error, /dated Sat, 2 Mar 2030/); ok('a bill dated before the 7 days: refused');
   const undated = await up({ date: '2030-03-13', file: await bill(['Metro Rail', 'Ticket 77120931', 'Fare Rs 45']) });
   assert.equal(undated.status, 422); assert.match(undated.error, /No date could be read on this bill\./); ok('a bill with no date: refused, not added');
+  const bmtcNoDate = await up({ date: '2030-03-13', file: await bill(['BMTC', 'Ticket No 66120458', 'Fare Rs 15.00']) });
+  assert.equal(bmtcNoDate.status, 422); assert.match(bmtcNoDate.error, /No date could be read/); ok('a BMTC ticket with no date: refused too');
+  const noAmount = await up({ date: '2030-03-13', file: await bill(['BMTC', 'Ticket No 66120459', 'Date: 13/03/2030']) });
+  assert.equal(noAmount.status, 422); assert.match(noAmount.error, /No amount could be read on this bill\./); ok('a bill with no amount: refused, not added');
   const upi = await up({ date: '2030-03-13', file: await bill(['PhonePe', 'Paid to Ramesh Kumar', 'Date: 13/03/2030', 'Rs 50.00', 'UPI Ref 88213409']) });
   assert.equal(upi.status, 422); assert.match(upi.error, /not for BMTC or Metro/); ok('a PhonePe payment to a person: refused');
   const back = await up({ date: '2030-03-13', file: await bill(['Metro Rail', 'Date: 13/03/2030', 'Fare Rs 45']) });
@@ -183,18 +196,25 @@ try {
   assert.equal(mine.bills.length, 2); assert.equal(mine.waiting, 2); assert.match(mine.bills[0].readText, /Fare/); ok('admin: the submitted bills and the text read');
   assert.equal(mine.bills.find((b) => b.id === back.bill.id).dateMatches, true); ok('admin: sees the bill date matches');
   assert.equal((await call('/api/admin/travel?week=2030-03-13')).status, 401); ok('admin: needs the admin sign-in');
-  assert.equal((await call('/api/admin/travel/decide', { method: 'POST', cookie, body: { id: extra[1], decision: 'approve', amount: 50 } })).status, 409); ok('admin: a draft cannot be approved');
-  assert.equal((await call('/api/admin/travel/decide', { method: 'POST', cookie, body: { id: to.bill.id, decision: 'approve', amount: 0 } })).status, 400); ok('approve: needs an amount');
-  assert.equal((await call('/api/admin/travel/decide', { method: 'POST', cookie, body: { id: to.bill.id, decision: 'approve', amount: 41.041 } })).status, 400); ok('approve: at most 2 decimals');
-  assert.equal((await call('/api/admin/travel/decide', { method: 'POST', cookie, body: { id: to.bill.id, decision: 'approve', amount: 165.5 } })).ok, true); ok('approve with a corrected amount, with paise');
+  // Admin's answer carries when the photo was uploaded, as the page got it: a new photo since then is refused.
+  const seenAt = (id) => mine.bills.find((b) => b.id === id)?.uploadedAt ?? '2030-03-13 00:00:00';
+  const decideB = (body) => call('/api/admin/travel/decide', { method: 'POST', cookie, body: { uploadedAt: seenAt(body.id), ...body } });
+  assert.match(seenAt(to.bill.id), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/); ok('admin: each bill comes with when its photo was uploaded');
+  assert.equal((await decideB({ id: to.bill.id, uploadedAt: undefined, decision: 'approve', amount: 160 })).status, 400); ok('approve: needs uploadedAt');
+  const stale = await decideB({ id: to.bill.id, uploadedAt: '2000-01-01 00:00:00', decision: 'approve', amount: 160 });
+  assert.equal(stale.status, 409); assert.match(stale.error, /new photo/); ok('approve: a photo admin did not see is refused');
+  assert.equal((await decideB({ id: extra[1], decision: 'approve', amount: 50 })).status, 409); ok('admin: a draft cannot be approved');
+  assert.equal((await decideB({ id: to.bill.id, decision: 'approve', amount: 0 })).status, 400); ok('approve: needs an amount');
+  assert.equal((await decideB({ id: to.bill.id, decision: 'approve', amount: 41.041 })).status, 400); ok('approve: at most 2 decimals');
+  assert.equal((await decideB({ id: to.bill.id, decision: 'approve', amount: 165.5 })).ok, true); ok('approve with a corrected amount, with paise');
   assert.ok((await told()).some((x) => x.title === 'Travel bill approved' && x.body === 'Your travel bill for Wed, 13 Mar 2030 is approved: ₹165.50.')); ok('she is told it is approved, with the amount');
-  assert.equal((await call('/api/admin/travel/decide', { method: 'POST', cookie, body: { id: to.bill.id, decision: 'approve', amount: 165 } })).status, 409); ok('approve twice: refused');
-  assert.equal((await call('/api/admin/travel/decide', { method: 'POST', cookie, body: { id: back.bill.id, decision: 'return', note: '' } })).status, 400); ok('send back: needs a reason');
+  assert.equal((await decideB({ id: to.bill.id, decision: 'approve', amount: 165 })).status, 409); ok('approve twice: refused');
+  assert.equal((await decideB({ id: back.bill.id, decision: 'return', note: '' })).status, 400); ok('send back: needs a reason');
   // A copy found after she submitted (it was still being read): admin cannot approve it, only send it back.
   await db().query('UPDATE nurse_travel_bills SET copy_of = ? WHERE id = ?', [to.bill.id, back.bill.id]);
-  const copyApprove = await call('/api/admin/travel/decide', { method: 'POST', cookie, body: { id: back.bill.id, decision: 'approve', amount: 45 } });
+  const copyApprove = await decideB({ id: back.bill.id, decision: 'approve', amount: 45 });
   assert.equal(copyApprove.status, 409); assert.match(copyApprove.error, /copy/); ok('admin: a copied bill cannot be approved');
-  assert.equal((await call('/api/admin/travel/decide', { method: 'POST', cookie, body: { id: back.bill.id, decision: 'return', note: 'Wrong date on the bill.' } })).ok, true); ok('send back with a reason');
+  assert.equal((await decideB({ id: back.bill.id, decision: 'return', note: 'Wrong date on the bill.' })).ok, true); ok('send back with a reason');
   assert.ok((await told()).some((x) => x.title === 'Travel bill sent back' && /Wrong date on the bill/.test(x.body))); ok('she is told it is sent back, with the reason');
 
   let r2 = await call('/api/app/nurse/travel', { token });
@@ -203,9 +223,19 @@ try {
   assert.equal(mBack.status, 'returned'); assert.equal(mBack.note, 'Wrong date on the bill.'); ok('she sees the one sent back, with the reason');
   assert.equal((await up({ date: '2030-03-13', file, replace: to.bill.id })).status, 409); ok('an approved bill cannot be replaced');
   assert.equal((await call('/api/app/nurse/travel/delete', { method: 'POST', token, body: { id: to.bill.id } })).status, 409); ok('an approved bill cannot be removed');
+  // A new photo for the bill sent back that is a copy of a bill uploaded after it: refused too.
+  const LATER = ['Metro Rail', 'Ticket No 55102938', 'Date: 13/03/2030 Time 09:15', 'Fare Rs 38.00'];
+  const later = await up({ date: '2030-03-13', file: await bill(LATER) });
+  assert.equal(later.status, 200); assert.equal((await read(token, later.bill.id)).readAmount, 38);
+  const copyLater = await up({ date: '2030-03-13', file: await bill(['', ...LATER]), replace: back.bill.id });
+  assert.equal(copyLater.status, 409); assert.match(copyLater.error, /same bill as one you uploaded for Wed, 13 Mar 2030/); ok('a new photo that copies a newer bill: refused');
+  assert.equal((await call('/api/app/nurse/travel/delete', { method: 'POST', token, body: { id: later.bill.id } })).ok, true);
   const again = await up({ date: '2030-03-13', file: await bill(['Metro Rail', 'Date: 13/03/2030', 'Total Rs 45']), replace: back.bill.id });
   assert.equal(again.bill.id, back.bill.id); assert.equal(again.bill.status, 'draft'); assert.equal(again.bill.note, null); assert.equal(again.bill.copyOf, null); ok('a new photo for the bill sent back: same bill, a draft again');
   await call('/api/app/nurse/travel/submit', { method: 'POST', token, body: { date: '2030-03-13' } });
+  const lockedNew = await up({ date: '2030-03-13', file: await bill(['Metro Rail', 'Date: 13/03/2030', 'Total Rs 46']), replace: back.bill.id });
+  assert.equal(lockedNew.status, 409); assert.match(lockedNew.error, /submitted/); ok('a submitted bill cannot get a new photo');
+  assert.equal((await call('/api/app/nurse/travel/delete', { method: 'POST', token, body: { id: back.bill.id } })).status, 409); ok('a submitted bill cannot be removed');
 
   // Photos: hers only; admin any.
   const photo = await raw(`/api/app/nurse/travel/photo?id=${to.bill.id}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -229,16 +259,25 @@ try {
   assert.equal((await ask({ date: '2030-03-12', type: 'other', details: 'Auto had no bill.' })).status, 400); ok('request: Other needs what it is');
   assert.equal((await ask({ date: '2030-03-12', type: 'nobill', details: 'x'.repeat(501) })).status, 400); ok('request: details at most 500 letters');
   assert.equal((await ask({ date: '2030-03-12', type: 'nobill', details: 'Auto had no bill.', amount: '12.345' })).status, 400); ok('request: amount with at most 2 decimals');
+  const noAmt = await ask({ date: '2030-03-12', type: 'nobill', details: 'Auto had no bill.' });
+  assert.equal(noAmt.status, 400); assert.match(noAmt.error, /Write the amount/); ok('request: the amount is needed');
   assert.equal((await ask({ date: '2030-03-14', type: 'nobill', details: 'Auto had no bill.' })).status, 400); ok('request: not for a future day');
   const q1 = await ask({ date: '2030-03-12', type: 'nobill', details: 'Shared auto to the family, the driver gives no bill.', amount: '60' });
   assert.equal(q1.status, 200); assert.equal(q1.request.label, 'Travelled without a bill'); assert.equal(q1.request.amount, 60); assert.equal(q1.request.status, 'open'); ok('request sent: travelled without a bill, ₹60');
-  const q2 = await ask({ date: '2030-03-12', type: 'other', other: '  Parking   fee ', details: 'Paid parking at the hospital.' });
-  assert.equal(q2.request.label, 'Parking fee'); assert.equal(q2.request.amount, null); ok('request sent: Other, with what it is');
-  const twiceReq = await ask({ date: '2030-03-12', type: 'nobill', details: 'Same again.' });
-  assert.equal(twiceReq.status, 409); assert.match(twiceReq.error, /already sent this request/); ok('the same request twice for a day: refused');
-  for (const type of ['date', 'unread', 'limit']) assert.equal((await ask({ date: '2030-03-12', type })).status, 200);
+  const q2 = await ask({ date: '2030-03-12', type: 'other', other: '  Parking   fee ', details: 'Paid parking at the hospital.', amount: '20' });
+  assert.equal(q2.request.label, 'Parking fee'); assert.equal(q2.request.amount, 20); ok('request sent: Other, with what it is');
+  const twiceReq = await ask({ date: '2030-03-12', type: 'nobill', details: 'Same again.', amount: '60' });
+  assert.equal(twiceReq.status, 200); assert.notEqual(twiceReq.request.id, q1.request.id); ok('the same request again for a day: sent too (admin decides)');
+  const shot = await bill(['Bus ticket', 'Fare Rs 10']);
+  const noPhoto = await ask({ date: '2030-03-12', type: 'date', amount: '10' });
+  assert.equal(noPhoto.status, 400); assert.match(noPhoto.error, /Add a photo of the bill/); ok('request about a bill: needs its photo');
+  for (const type of ['date', 'unread', 'limit']) {
+    const q = await ask({ date: '2030-03-12', type, amount: '10', file: shot });
+    assert.equal(q.status, 200); assert.equal(q.request.hasPhoto, true);
+  }
+  assert.equal(q1.request.hasPhoto, false); ok('request: the photo is kept with it (none needed without a bill)');
   ok('request: details are optional');
-  assert.equal((await ask({ date: '2030-03-12', type: 'amount', details: 'One more please' })).status, 409); ok('at most 5 open requests a day');
+  assert.equal((await ask({ date: '2030-03-12', type: 'amount', details: 'One more please', amount: '10', file: shot })).status, 409); ok('at most 5 open requests a day');
   assert.equal((await call('/api/app/nurse/travel', { token })).requests.filter((x) => x.date === '2030-03-12').length, 5); ok('she sees her requests');
   w = await call('/api/admin/travel?week=2030-03-11', { cookie });
   const seen = w.requests.find((x) => x.id === q1.request.id);
@@ -261,7 +300,7 @@ try {
   const paidReq = await call('/api/admin/travel/paid', { method: 'POST', cookie, body: { nurseId: p.id, week: '2030-03-11' } });
   assert.equal(paidReq.total, her.approved); assert.equal(paidReq.requests, 1); ok('mark paid: the request is paid with the week');
   assert.equal((await call('/api/app/nurse/travel', { token })).requests.find((x) => x.id === q1.request.id).status, 'paid'); ok('she sees the request paid');
-  assert.ok((await told()).some((x) => x.title === 'Travel allowance paid' && /and 1 request of the week/.test(x.body))); ok('she is told it is paid');
+  assert.ok((await told()).some((x) => x.title === 'Travel allowance paid' && / for 1 request of the week/.test(x.body))); ok('she is told it is paid');
 
   console.log(`\n${passed} passed`);
 } finally {

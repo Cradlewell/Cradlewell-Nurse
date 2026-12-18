@@ -18,6 +18,7 @@ const testPhone = mobile10(p.phone).length === 10 ? p.phone : '9000000001';
 await db().query('UPDATE professionals SET phone = ? WHERE id = ?', [testPhone, p.id]);
 const s = { nurse_id: p.id, phone: testPhone, booking_id: 'SMOKE-TEST', date: '2030-01-15', start: '09:00', end: '17:00' };
 await db().query('DELETE FROM shift_checks WHERE booking_id = ?', [s.booking_id]);
+await db().query('DELETE FROM nurse_pin_tries WHERE booking_id = ?', [s.booking_id]).catch(() => {}); // made on the server's first start
 await db().query('DELETE FROM nurse_shifts WHERE nurse_id = ? AND date = ?', [s.nurse_id, s.date]);
 await db().query("INSERT INTO nurse_shifts (nurse_id, date, start, end, shift_type, customer_id, booking_id) VALUES (?,?,?,?,'day','SMOKE-FAMILY',?)",
   [s.nurse_id, s.date, s.start, s.end, s.booking_id]);
@@ -66,6 +67,20 @@ try {
   const body = { bookingId: s.booking_id, date: s.date, step: 'check-in' };
   const wrong = String((Number(visitPin(s.booking_id, s.date, 'check-in')) + 1) % 10000).padStart(4, '0');
   assert.equal((await call('/app/nurse/check', { method: 'POST', token, body: { ...body, pin: wrong } })).ok, false); ok('a wrong PIN is refused');
+  // Wrong PINs are kept in the database: the 5th starts a 10-minute wait, the 10th locks the visit until admin unlocks it.
+  const right = visitPin(s.booking_id, s.date, 'check-in');
+  const tries = (set) => db().query(`UPDATE nurse_pin_tries SET ${set} WHERE booking_id = ? AND date = ? AND step = 'check-in'`, [s.booking_id, s.date]);
+  await tries('n = 4');
+  assert.equal((await call('/app/nurse/check', { method: 'POST', token, body: { ...body, pin: wrong } })).ok, false);
+  assert.equal((await call('/app/nurse/check', { method: 'POST', token, body: { ...body, pin: right } })).status, 429); ok('5 wrong PINs: wait 10 minutes');
+  await tries('locked_until = 0, total = 9');
+  assert.equal((await call('/app/nurse/check', { method: 'POST', token, body: { ...body, pin: wrong } })).ok, false);
+  const capped = await call('/app/nurse/check', { method: 'POST', token, body: { ...body, pin: right } });
+  assert.equal(capped.status, 423); assert.match(capped.error, /admin to unlock/); ok('10 wrong PINs: locked until admin unlocks');
+  const unlock = (headers) => fetch(`${base}/admin/visit-pin/unlock`, { method: 'POST', body: JSON.stringify({ bookingId: s.booking_id, date: s.date, step: 'check-in' }),
+    headers: { 'Content-Type': 'application/json', Authorization: `Basic ${Buffer.from('care@example.test:smoke-admin-password').toString('base64')}`, ...headers } });
+  assert.equal((await unlock({})).status, 403); ok('unlock needs X-Admin');
+  assert.equal((await (await unlock({ 'X-Admin': '1' })).json()).unlocked, true); ok('admin unlocks the visit');
   const inn = await call('/app/nurse/check', { method: 'POST', token, body: { ...body, pin: visitPin(s.booking_id, s.date, 'check-in') } });
   assert.equal(inn.ok, true); ok('the family\'s check-in PIN checks her in');
 
@@ -96,6 +111,7 @@ try {
   await db().query('DELETE FROM shift_checks WHERE booking_id = ?', [s.booking_id]);
   await db().query('DELETE FROM nurse_shifts WHERE booking_id = ?', [s.booking_id]);
   await db().query('DELETE FROM nurse_alerts WHERE booking_id = ?', [s.booking_id]);
+  await db().query('DELETE FROM nurse_pin_tries WHERE booking_id = ?', [s.booking_id]).catch(() => {});
   await db().query('UPDATE professionals SET phone = ? WHERE id = ?', [p.phone, p.id]);
   await db().query('DELETE FROM nurse_devices WHERE token = ?', ['ExponentPushToken[smoke-test]']);
   server.kill(); fake.close(); await db().end();

@@ -45,7 +45,7 @@ const Index = () => {
                 setIsLoading(true);
                 const formdata = new FormData();
                 formdata.append("phoneNumber", values.phoneNumber);
-                formdata.append("fcmToken", fcmToken);
+                if (fcmToken) formdata.append("fcmToken", fcmToken); // none when notifications are off
                 formdata.append("fcmTokenType", Platform.OS === 'ios' ? 'ios' : 'android');
                 const res = await AxiosServices.request('/nurse/login', 'POST', formdata);
                 if (res?.status === 200) {

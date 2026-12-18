@@ -38,8 +38,9 @@ async function openShifts(nurseId, t) {
 
 // What her app should send now. { live: send her position every few seconds, start: her starting point is wanted,
 // visits: [{ bookingId, date }] the visits being tracked } (also part of GET /visits, so the app knows when to start).
-export async function trackingState(nurseId, t) {
-  const [shifts, [[loc]]] = await Promise.all([openShifts(nurseId, t), db().query('SELECT start_ms FROM nurse_locations WHERE nurse_id = ?', [nurseId])]);
+// open: her open shifts when the caller has them already (saveLocation), so they are not read again.
+export async function trackingState(nurseId, t, open = null) {
+  const [shifts, [[loc]]] = await Promise.all([open ?? openShifts(nurseId, t), db().query('SELECT start_ms FROM nurse_locations WHERE nurse_id = ?', [nurseId])]);
   const live = shifts.filter((s) => trackOpen(s, t));
   return { live: live.length > 0, start: loc?.start_ms == null && shifts.some((s) => startOpen(s, t)),
     visits: live.map((s) => ({ bookingId: s.booking_id, date: s.date })) };
@@ -58,16 +59,18 @@ export async function saveLocation(nurseId, body, t) {
       ON DUPLICATE KEY UPDATE start_lat = COALESCE(start_lat, VALUES(start_lat)), start_lng = COALESCE(start_lng, VALUES(start_lng)), start_ms = COALESCE(start_ms, VALUES(start_ms))`, [nurseId, lat, lng, ms]);
   }
   const live = shifts.filter((s) => trackOpen(s, t));
+  const reached = new Set();
   if (live.length) {
     await db().query(`INSERT INTO nurse_locations (nurse_id, lat, lng, accuracy, at_ms) VALUES (?,?,?,?,?)
       ON DUPLICATE KEY UPDATE lat = VALUES(lat), lng = VALUES(lng), accuracy = VALUES(accuracy), at_ms = VALUES(at_ms)`, [nurseId, lat, lng, accuracy, ms]);
     for (const s of live) {
       if (!s.home || metres({ lat, lng }, s.home) > REACHED_M) continue;
+      reached.add(s);
       const [r] = await db().query('INSERT IGNORE INTO nurse_arrivals (booking_id, date, arrived_at) VALUES (?,?,?)', [s.booking_id, s.date, `${t.date} ${t.time}:00`]);
       if (r.affectedRows) await db().query('UPDATE customers SET version = version + 1 WHERE id = ?', [s.customer_id]); // the family's app reloads
     }
   }
-  return trackingState(nurseId, t);
+  return trackingState(nurseId, t, shifts.filter((s) => !reached.has(s))); // reached ones are no longer open
 }
 
 // ---- chat ----------------------------------------------------------------------------------------------------------

@@ -4,12 +4,31 @@
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const okSpot = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 
-// v: one of her visits (nurseVisits); lat, lng: where her phone is now.
+// Google charges per route, so: one route per nurse, visit and day (the first one, from where she was then; the app
+// also asks once a day), kept in memory and given again for later asks that day; and at most ROUTE_DAY_MAX in all a day.
+const ROUTE_DAY_MAX = Number(process.env.ROUTE_DAY_MAX ?? 2000);
+const routes = new Map(); // 'nurse|booking|date' -> the route (a promise, so asks at the same moment share one call)
+let routeDay = '', routeCalls = 0;
+
+// v: one of her visits (nurseVisits); lat, lng: where her phone is now; nurseId and today (India date) for the cache.
 // Answers { distance (metres), duration (seconds, with traffic), polyline (Google's encoded line), home: { lat, lng } }.
-export async function visitRoute(v, lat, lng) {
+export async function visitRoute(v, lat, lng, nurseId, today) {
   const key = process.env.GOOGLE_ROUTES_KEY || process.env.GOOGLE_GEOCODE_KEY || '';
   if (!key) throw fail(503, 'The route is not set up on the server yet.');
   if (!okSpot(lat, lng)) throw fail(400, 'lat and lng must be your position.');
+  if (routeDay !== today) { routes.clear(); routeDay = today; routeCalls = 0; }
+  const k = `${nurseId}|${v.bookingId}|${v.date}`;
+  if (routes.has(k)) return routes.get(k);
+  if (routeCalls >= ROUTE_DAY_MAX) throw fail(429, 'The map route is not available right now. Please try again tomorrow.');
+  routeCalls += 1;
+  if (routes.size >= 5000) routes.clear();
+  const p = googleRoute(v, lat, lng, key);
+  routes.set(k, p);
+  p.catch(() => { if (routes.get(k) === p) routes.delete(k); }); // a failed route is not kept: the next ask tries again
+  return p;
+}
+
+async function googleRoute(v, lat, lng, key) {
   // The exact spot when the family saved it in the Cradlewell app, otherwise their address.
   const destination = v.lat != null ? { location: { latLng: { latitude: v.lat, longitude: v.lng } } } : v.address ? { address: v.address } : null;
   if (!destination) throw fail(404, 'This family has not saved their home address yet.');

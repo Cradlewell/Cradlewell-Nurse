@@ -5,15 +5,15 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import Toast from 'react-native-toast-message';
-import { AxiosServices } from './api';
+import { authHeader, AxiosServices } from './api';
 import { changeDocuments, changeFileRequest, getProfileChange, profileChangeApplied } from './cradlewell';
 
 export const PROFILE_FIELDS = ['fullName', 'email', 'gender', 'dob', 'qualification', 'specialization', 'experience', 'address'];
 
 // A file for the upload form: a document she kept (on the sign-in server, file.path) or a photo or document she sent
-// with the change (on the nurse server, her sign-in needed). On the phone: copied to the phone; on the web: a File.
+// with the change (on the nurse server). Both need her sign-in. On the phone: copied to the phone; on the web: a File.
 async function download(file, i) {
-    const { url, headers } = file.path ? { url: file.url, headers: {} } : await changeFileRequest(file.url);
+    const { url, headers } = file.path ? { url: file.url, headers: await authHeader() } : await changeFileRequest(file.url);
     const type = file.type || docType(file.name);
     if (Platform.OS === 'web') {
         const r = await fetch(url, { headers });

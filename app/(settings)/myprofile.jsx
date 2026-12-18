@@ -10,7 +10,8 @@ import Toast from 'react-native-toast-message';
 import DateTimePicker from "react-native-ui-datepicker";
 import { Icon } from '../../components/Icon';
 import LoadingModal from '../../components/modals/loading';
-import { BackHeader, Button, Card, IconButton, IconTile, M, RADIUS, T, useAppWidth } from '../../components/ui';
+import { BackHeader, Button, Card, IconButton, IconTile, M, RADIUS, T, useAppWidth, useDialog } from '../../components/ui';
+import { useBackClose } from '../../components/BackButton';
 import { profileValidationSchema } from '../../constants/validation';
 import { useAuth } from '../../context/authcontext';
 import { AxiosServices } from '../../services/api';
@@ -53,7 +54,7 @@ function Field({ label, error, helper, prefix, editable = true, multiline, style
 }
 
 // Her changes do not count until the care team approves them (nurse server, Profile edits). This card says where her
-// latest change is: waiting (with what she changed), approved (being saved now) or not approved (with their note).
+// latest change is: waiting (with what she changed) or approved (being saved now). Not approved comes as a notification.
 const LABELS = { fullName: 'Full name', email: 'Email', gender: 'Gender', dob: 'Date of birth', qualification: 'Qualification',
     specialization: 'Specialization', experience: 'Experience', address: 'Address', photo: 'Photo', documents: 'Documents' };
 const shown = (k, v) => (!v ? '–' : k === 'dob' ? dayjs(v).format('DD-MM-YYYY') : k === 'experience' ? `${v} years` : v);
@@ -96,17 +97,7 @@ function ChangeCard({ change, onRetry }) {
             </Card>
         );
     }
-    if (change.state === 'rejected') {
-        return (
-            <Card tone="error" pad={16} gap={12} style={{ marginBottom: 16 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12 }}>
-                    <IconTile name="x-circle" tone="error" size={40} filled />
-                    <Text style={[T.titleMedium, { flex: 1 }]}>Changes not approved</Text>
-                </View>
-                <Text style={[T.bodyMedium, { color: M.onSurface }]}>{`Your profile was not changed.${c.note ? ` Reason: ${c.note}` : ''} You can edit and send again.`}</Text>
-            </Card>
-        );
-    }
+    // Not approved: no card here; she gets a notification instead (nurse server, Profile edits).
     return null;
 }
 
@@ -122,8 +113,9 @@ const MyProfile = () => {
     const [open, setOpen] = useState(false);
     const [date, setDate] = useState(null);
     const [selectedDocs, setSelectedDocs] = useState([]);
-    const { phoneNumber, nurseLogout } = useAuth();
+    const { phoneNumber, nurseLogout, token } = useAuth();
     const [image, setImage] = useState({});
+    const [sentSnap, setSentSnap] = useState(null); // the form as she last sent it for approval
     const [userImage, setUserImage] = useState('');
     const [data, setData] = useState({});
     const [isLoading, setIsLoading] = useState(false);
@@ -158,7 +150,7 @@ const MyProfile = () => {
     const saving = change?.state === 'approved';
 
 
-    const { values, errors, touched, setFieldValue, handleSubmit } = useFormik({
+    const { values, errors, touched, setFieldValue, handleSubmit, dirty } = useFormik({
         initialValues: {
             fullName: data?.fullName || "",
             email: data?.email || "",
@@ -178,7 +170,6 @@ const MyProfile = () => {
             try {
                 setIsLoading(true);
                 if (!(Object.keys(image).length > 0 || userImage)) {
-                    console.log('[profile debug] no photo in the form state', JSON.stringify(Object.keys(image)));
                     setImageError(true);
                     return;
                 }
@@ -202,8 +193,6 @@ const MyProfile = () => {
                 for (const doc of selectedDocs) if (!doc.path) formdata.append("document", await formFile(doc));
 
                 if (creating) {
-                    // DEBUG (remove): what goes to the sign-in server, names and files only, never her details.
-                    if (formdata.entries) console.log('[profile debug] sending', JSON.stringify([...formdata.entries()].map(([k, v]) => [k, typeof File !== 'undefined' && v instanceof File ? `File name=${v.name} type=${v.type} size=${v.size}` : v && typeof v === 'object' ? `object name=${v.name} type=${v.type}` : `text(${String(v).length})`])));
                     const res = await AxiosServices.request('/nurse/create-nurse-profile', 'POST', formdata);
                     if (res?.status === 200) router.replace('/access'); // shows "Profile submitted" until approved
                     return;
@@ -227,6 +216,7 @@ const MyProfile = () => {
                 for (const d of rest) sent = await changeDocuments({ add: [await base64Of(d)] });
                 setChange(sent);
                 setImage({}); // the new photo is with the request now
+                setSentSnap(snap(values, selectedDocs, false)); // what she sent is not "unsent changes" any more
                 Toast.show({ type: 'success', text1: 'Sent for approval', text2: 'Your profile changes once Cradlewell admin approves.' });
             } catch (err) {
                 console.log(err);
@@ -352,6 +342,17 @@ const MyProfile = () => {
         router.replace('/(auth)');
     };
 
+    // Back: first closes the date calendar; with changes not sent (details, photo or documents), asks before
+    // throwing them away. Changes she has just sent for approval do not count.
+    const [dialog, ask] = useDialog();
+    const docsChanged = selectedDocs.some((d) => !d.path) || selectedDocs.length !== (data?.document?.length ?? 0);
+    const unsent = (dirty || !!image?.uri || (!isLoading && docsChanged)) && snap(values, selectedDocs, !!image?.uri) !== sentSnap;
+    useBackClose(!creating && unsent, async () => {
+        const go = await ask({ title: 'Discard your changes?', text: 'The changes you made here are not sent yet.', ok: 'Discard', cancel: 'Keep editing', tone: 'error' });
+        if (go) router.back();
+    });
+    useBackClose(open, () => setOpen(false));
+
     const dropdownText = [T.bodyLarge, { color: M.onSurface }];
     const errText = (msg) => <Text style={[T.bodyMedium, { color: M.error }]}>{msg}</Text>;
     const avatarSize = width * 0.2;
@@ -363,6 +364,7 @@ const MyProfile = () => {
 
     return (
         <>
+            {dialog}
             <Stack.Screen options={{
                 header: () => (
                     <BackHeader title={creating ? 'Create your profile' : 'My Profile Details'}
@@ -393,7 +395,7 @@ const MyProfile = () => {
                                 {Object.keys(image).length > 0 ? (
                                     <Image style={{ height: avatarSize, width: avatarSize, borderRadius: avatarSize / 2 }} source={{ uri: image.uri }} />
                                 ) : !errorImage && userImage ? (
-                                    <Image style={{ height: avatarSize, width: avatarSize, borderRadius: avatarSize / 2 }} source={{ uri: `${process.env.EXPO_PUBLIC_URL}${userImage}` }} onError={() => setErrorImage(true)} />
+                                    <Image style={{ height: avatarSize, width: avatarSize, borderRadius: avatarSize / 2 }} source={{ uri: `${process.env.EXPO_PUBLIC_URL}${userImage}`, headers: token ? { Authorization: `Bearer ${token}` } : undefined }} onError={() => setErrorImage(true)} />
                                 ) : (
                                     <Icon name="user" size={avatarSize * 0.45} color={M.onSecondaryContainer} />
                                 )}
@@ -500,15 +502,6 @@ const MyProfile = () => {
                                 }}
                                 error={errors?.experience && touched?.experience ? errors.experience : null} />
                         </View>
-                        {/* Working hours and the time slot go together and are set by the care team (the sign-in server has no
-                            list of slots to choose from), so they are shown here, not changed. */}
-                        {!creating && <View style={{ flexDirection: 'row', columnGap: 16 }}>
-                            <Field label="Working hours" value={values.preferredWorkingHours ? `${values.preferredWorkingHours} hours` : '–'} editable={false} style={{ flex: 1 }} />
-                            <Field label="Time slot" value={values.time || '–'} editable={false} style={{ flex: 1 }} />
-                        </View>}
-                        <Text style={[T.bodyMedium, { marginTop: creating ? 0 : -8 }]}>{creating
-                            ? 'Cradlewell admin sets your working hours and time slot after approving you.'
-                            : 'To change your working hours or time slot, contact Cradlewell admin.'}</Text>
                         <Field label="Address *" value={values.address} placeholder="House, street, area, city" multiline numberOfLines={4}
                             onChangeText={(text) => setFieldValue('address', text)}
                             error={errors?.address && touched?.address ? errors.address : null} />
@@ -546,5 +539,8 @@ const MyProfile = () => {
         </>
     )
 }
+
+// The form's details, documents and whether a new photo is chosen, as one string to compare.
+const snap = (values, docs, photo) => JSON.stringify([values, docs.map((d) => d.path ?? `${d.name}|${d.size}`), photo]);
 
 export default MyProfile

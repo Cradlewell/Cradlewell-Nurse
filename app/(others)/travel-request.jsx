@@ -1,15 +1,22 @@
 // A request to Cradlewell admin about a day's travel (opened from Travel allowance with ?date=YYYY-MM-DD).
-// She answers "What is your request about?" (Other: she writes what it is) and may add an amount.
+// She answers "What is your request about?" (Other: she writes what it is), the amount she asks for, and a photo of the
+// bill (needed except for "Travelled without a bill" and Other: the same rule as the server).
 // Then she checks the whole request on a review step before it is sent. Admin answers on the Travel bills page of the
 // admin dashboard; she gets a notification and sees the answer on Travel allowance.
 import dayjs from 'dayjs';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { Icon } from '../../components/Icon';
 import { BackHeader, Button, Card, M, RADIUS, T } from '../../components/ui';
+import { useBackState } from '../../components/BackButton';
 import { sendTravelRequest } from '../../services/cradlewell';
+import { base64Of } from '../../services/profilechange';
+import { rs } from '../../utils/money';
+import { takeBill } from '../../utils/billHandoff';
 
 // The same list as the nurse server (travel.mjs REQUEST_TYPES): [key, label, icon].
 const TYPES = [
@@ -20,7 +27,7 @@ const TYPES = [
     ['limit', 'Allow more than the limit', 'warning'],
     ['other', 'Other', 'help'],
 ];
-const rs = (n) => { const v = Number(n || 0); return `₹${v.toLocaleString('en-IN', Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; };
+const PHOTO_OPTIONAL = ['nobill', 'other'];
 
 function Label({ children, hint }) {
     return (
@@ -59,18 +66,40 @@ export default function TravelRequest() {
     const [type, setType] = useState(() => (TYPES.some(([k]) => k === start) ? String(start) : null));
     const [other, setOther] = useState('');
     const [amount, setAmount] = useState('');
-    const [step, setStep] = useState('form'); // 'form' | 'review'
+    // { uri, file: { name, data } }; opened from a refused bill: that photo is the bill, she does not add it again.
+    const [photo, setPhoto] = useState(() => takeBill(day));
+    const [step, setStep, setStepQuiet] = useBackState('form'); // 'form' | 'review'; Back from the review: the form
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
     const chosen = TYPES.find(([k]) => k === type);
     const about = type === 'other' ? other.trim().replace(/\s+/g, ' ') : chosen?.[1];
+
+    const needsPhoto = !!type && !PHOTO_OPTIONAL.includes(type);
+    const pickPhoto = async (camera) => {
+        try {
+            if (camera) {
+                const perm = await ImagePicker.requestCameraPermissionsAsync();
+                if (!perm.granted) return Toast.show({ type: 'error', text1: 'Camera not allowed', text2: 'Allow the camera for this app in your phone settings, or choose from the gallery.' });
+            }
+            const r = await (camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync)({ mediaTypes: ['images'], quality: 0.6, base64: true });
+            if (r.canceled || !r.assets?.[0]) return;
+            const a = r.assets[0];
+            const name = a.fileName || `request_${day}.jpg`;
+            setPhoto({ uri: a.uri, file: { name, data: a.base64 || (await base64Of({ uri: a.uri, name, type: a.mimeType || 'image/jpeg' })).data } });
+            setError(null);
+        } catch (e) {
+            Toast.show({ type: 'error', text1: 'Could not add the photo', text2: e.message });
+        }
+    };
 
     // The same checks as the server, so she sees them before the review.
     const review = () => {
         if (!type) return setError('Choose what your request is about.');
         if (type === 'other' && about.length < 3) return setError('Write what your request is about.');
         const a = amount.trim();
-        if (a && (!/^\d{1,5}(\.\d{1,2})?$/.test(a) || Number(a) <= 0 || Number(a) > 20000)) return setError('Write the amount in rupees, with paise if any, for example 60 or 41.04.');
+        if (!a) return setError('Write the amount you are asking for.');
+        if (needsPhoto && !photo) return setError('Add a photo of the bill.');
+        if ((!/^\d{1,5}(\.\d{1,2})?$/.test(a) || Number(a) <= 0 || Number(a) > 20000)) return setError('Write the amount in rupees, with paise if any, for example 60 or 41.04.');
         setError(null);
         setStep('review');
     };
@@ -78,12 +107,12 @@ export default function TravelRequest() {
         setBusy(true);
         setError(null);
         try {
-            await sendTravelRequest({ date: day, type, other: type === 'other' ? about : undefined, amount: amount.trim() || undefined });
+            await sendTravelRequest({ date: day, type, other: type === 'other' ? about : undefined, amount: amount.trim(), file: photo?.file });
             Toast.show({ type: 'success', text1: 'Request sent', text2: 'You will be notified when it is answered.' });
             router.back();
         } catch (e) {
             setError(e.message);
-            setStep('form');
+            setStepQuiet('form');
         } finally {
             setBusy(false);
         }
@@ -142,9 +171,24 @@ export default function TravelRequest() {
                             )}
 
                             <View>
-                                <Label hint="If you are asking to be paid an amount">Amount (optional)</Label>
+                                <Label hint="The amount you are asking to be paid">Amount</Label>
                                 <Field value={amount} onChange={(t) => { setAmount(t.replace(/[^\d.]/g, '')); setError(null); }} max={8} keyboardType="decimal-pad"
                                     label="Amount in rupees" placeholder="₹ 0.00" />
+                            </View>
+
+                            <View>
+                                <Label hint={photo ? 'The bill you uploaded. Admin sees it with your request' : needsPhoto ? 'Admin sees it with your request' : 'If you have one (optional)'}>Photo of the bill</Label>
+                                {photo && (
+                                    <View style={{ marginBottom: 10 }}>
+                                        <Image source={{ uri: photo.uri }} contentFit="contain" accessibilityLabel="The bill photo you added"
+                                            style={{ width: '100%', height: 220, borderRadius: RADIUS.inner, backgroundColor: M.surfaceLow }} />
+                                    </View>
+                                )}
+                                <View style={{ flexDirection: 'row', columnGap: 10 }}>
+                                    <Button kind="outline" small icon="camera-alt" title={photo ? 'Take again' : 'Take photo'} onPress={() => pickPhoto(true)} style={{ flex: 1 }} />
+                                    <Button kind="outline" small icon="image" title="From gallery" onPress={() => pickPhoto(false)} style={{ flex: 1 }} />
+                                </View>
+                                {photo && <Button kind="text" small icon="close" title="Remove photo" onPress={() => setPhoto(null)} style={{ alignSelf: 'flex-start', marginTop: 4 }} />}
                             </View>
 
                             {errorBox}
@@ -154,7 +198,11 @@ export default function TravelRequest() {
                         <>
                             <Card gap={16}>
                                 <Row label="Request about" value={about} />
-                                <Row label="Amount" value={amount.trim() ? rs(amount.trim()) : 'No amount'} />
+                                <Row label="Amount" value={rs(amount.trim())} />
+                                {photo ? (
+                                    <Image source={{ uri: photo.uri }} contentFit="contain" accessibilityLabel="The bill photo you added"
+                                        style={{ width: '100%', height: 180, borderRadius: RADIUS.inner, backgroundColor: M.surfaceLow }} />
+                                ) : <Row label="Photo" value="No photo" />}
                             </Card>
                             <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8 }}>
                                 <Icon name="info" size={18} color={M.onSurfaceVariant} />

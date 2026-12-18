@@ -5,44 +5,42 @@ import { Platform } from "react-native";
 
 const NotificationContext = createContext(undefined);
 
+// Where a tapped notification opens. Cradlewell: a family's message opens that chat; a new visit opens Slots; travel bill
+// news opens Travel allowance; a check-in / check-out reminder opens Attendance (today's visits).
+export function openNotification(response) {
+    const data = response?.notification?.request?.content?.data;
+    if (data?.type === 'chat' && data?.customerId) {
+        router.navigate({ pathname: '/chat', params: { customer: data.customerId } });
+    }
+    else if (data?.type === "slotReminder" || data?.kind === 'new') {
+        router.replace('/slots');
+    }
+    else if (data?.kind === 'travel') { // a travel bill approved, sent back or paid; bills not submitted
+        router.navigate('/travel');
+    }
+    else {
+        router.replace('/attendance');
+    }
+}
+
+// A tap that opened the app while it was closed: the splash and access check come first, so this runs once the access
+// check lets her in (app/access.jsx). Once per app start; the phone then forgets the tap.
+let launchChecked = false;
+export async function openLaunchNotification() {
+    if (launchChecked || Platform.OS === 'web') return;
+    launchChecked = true;
+    const response = await Notifications.getLastNotificationResponseAsync().catch(() => null);
+    if (!response) return;
+    Notifications.clearLastNotificationResponse?.();
+    openNotification(response);
+}
+
 export const NotificationProvider = ({ children }) => {
-    const notificationListener = useRef();
     const responseListener = useRef();
 
     useEffect(() => {
-        notificationListener.current = Notifications.addNotificationReceivedListener((notification) => {
-            console.log("🔔 Notification Received: ", notification);
-            console.log("badge for testing", notification.request.content.badge);
-        });
-        responseListener.current = Notifications.addNotificationResponseReceivedListener((response) => {
-            console.log(
-                "🔔 Notification Response: ",
-                JSON.stringify(response, null, 2),
-                JSON.stringify(response.notification.request.content.data, null, 2)
-            );
-
-            if (Platform.OS === 'android') {
-                const data = response?.notification?.request?.content?.data;
-                // Cradlewell: a family's message opens that chat; a new visit opens Slots; travel bill news opens Travel allowance; a check-in / check-out reminder opens Attendance (today's visits).
-                if (data?.type === 'chat' && data?.customerId) {
-                    router.navigate({ pathname: '/chat', params: { customer: data.customerId } });
-                }
-                else if (data?.type === "slotReminder" || data?.kind === 'new') {
-                    router.replace('/slots');
-                }
-                else if (data?.kind === 'travel') { // a travel bill approved, sent back or paid; bills not submitted
-                    router.navigate('/travel');
-                }
-                else {
-                    router.replace('/attendance');
-                }
-            }
-        });
-
-        return () => {
-            notificationListener.current?.remove();
-            responseListener.current?.remove();
-        };
+        responseListener.current = Notifications.addNotificationResponseReceivedListener(openNotification);
+        return () => responseListener.current?.remove();
     }, []);
 
     return (

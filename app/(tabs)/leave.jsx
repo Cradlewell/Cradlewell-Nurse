@@ -1,12 +1,13 @@
 // Leave: apply for leave (personal, sick or emergency) and see each request's approval. The care team answers on the
 // nurse server's /admin page. Approved leave days need no attendance; pending, rejected or cancelled ones still do.
-// Tabs All / Pending / Approved / Rejected filter the list.
+// Tabs All / Pending / Approved / Rejected / Cancelled filter the list.
 import dayjs from 'dayjs';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Icon } from '../../components/Icon';
 import { Button, Card, Chip, EmptyState, M, RADIUS, ScreenHeader, SectionTitle, T, useLiveRefresh } from '../../components/ui';
+import { useBackState } from '../../components/BackButton';
 import { getLeaves, leaveDayCount, offSet } from '../../services/cradlewell';
 
 const TYPE = { personal: 'Personal leave', sick: 'Sick leave', emergency: 'Emergency leave' };
@@ -17,7 +18,7 @@ const STATUS = {
     rejected: ['Rejected', 'red', null],
     cancelled: ['Cancelled', 'grey', null],
 };
-const TABS = [[null, 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected']];
+const TABS = [[null, 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['cancelled', 'Cancelled']];
 const OUTLINED = { borderWidth: 1, borderColor: M.outlineVariant, elevation: 0, shadowOpacity: 0 };
 
 const leaveDates = (from, to) => {
@@ -57,7 +58,8 @@ export default function Leave() {
     const [off, setOff] = useState(() => offSet());
     const [error, setError] = useState(null);
     const [refreshing, setRefreshing] = useState(false);
-    const [filter, setFilter] = useState(null);
+    const [filter, setFilter] = useBackState(null); // Back puts the last filter back
+    const [more, setMore] = useState(false); // false: only the 3 newest of the tab; View all shows the rest
     const load = useCallback(async () => {
         try {
             const r = await getLeaves();
@@ -99,17 +101,17 @@ export default function Leave() {
                         My leave requests
                     </SectionTitle>
                     {/* Filter tabs */}
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }} accessibilityRole="tablist">
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4 }} accessibilityRole="tablist">
                         {TABS.map(([k, t]) => {
                             const on = filter === k;
                             return (
-                                <Pressable key={t} onPress={() => setFilter(k)} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={4}
+                                <Pressable key={t} onPress={() => { setFilter(k); setMore(false); }} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={4}
                                     style={{ minHeight: 40, paddingHorizontal: 16, borderRadius: RADIUS.button, justifyContent: 'center', backgroundColor: on ? M.surfaceHighest : 'transparent' }}>
                                     <Text style={[T.labelLarge, { color: on ? M.onSurface : M.onSurfaceVariant }]}>{t}</Text>
                                 </Pressable>
                             );
                         })}
-                    </View>
+                    </ScrollView>
                 </View>
 
                 {leaves === null && !error && <ActivityIndicator size="large" color={M.primary} />}
@@ -119,7 +121,11 @@ export default function Leave() {
                 )}
                 {leaves?.length === 0 && <EmptyState icon="leave" tone="tertiary" title="No leave requests yet" text="Requests you send show here with their approval." />}
                 {!!all.length && shown.length === 0 && <EmptyState icon="leave" tone="neutral" title={`No ${STATUS[filter][0].toLowerCase()} requests`} />}
-                {shown.map((l) => <LeaveRequestCard key={l.id} l={l} off={off} />)}
+                {(more ? shown : shown.slice(0, 3)).map((l) => <LeaveRequestCard key={l.id} l={l} off={off} />)}
+                {shown.length > 3 && (
+                    <Button kind="text" small iconRight={more ? 'chevron-up' : 'chevron-down'} style={{ alignSelf: 'center' }}
+                        title={more ? 'Show less' : `View all (${shown.length})`} onPress={() => setMore(!more)} />
+                )}
             </ScrollView>
         </View>
     );

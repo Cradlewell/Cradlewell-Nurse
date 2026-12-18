@@ -12,12 +12,13 @@ import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, ScrollVi
 import Toast from 'react-native-toast-message';
 import { Icon } from '../../components/Icon';
 import { BackHeader, Button, Card, Chip, EmptyState, M, RADIUS, SectionTitle, T, useDialog } from '../../components/ui';
+import { useBackState } from '../../components/BackButton';
+import { holdBill } from '../../utils/billHandoff';
 import { getTravel, removeTravelBill, submitTravelDay, travelPhotoRequest, uploadTravelBill } from '../../services/cradlewell';
 import { base64Of } from '../../services/profilechange';
+import { rs } from '../../utils/money';
 
 const DAY_MAX = 10; // bill photos a day (the nurse server checks it too)
-// Rupees with paise when there are any: ₹160, ₹41.04, ₹1,338.50.
-const rs = (n) => { const v = Number(n || 0); return `₹${v.toLocaleString('en-IN', Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; };
 // Adds amounts to the paisa (no floating-point leftovers like 41.040000001).
 const sum = (list, f) => Math.round(list.reduce((s, b) => s + Math.round(f(b) * 100), 0)) / 100;
 const short = (d) => dayjs(d).format('D MMM YYYY');
@@ -76,12 +77,13 @@ function BillPhoto({ id, local, height }) {
         style={{ height, borderRadius: RADIUS.inner - 4, backgroundColor: M.surfaceHigh }} />;
 }
 
-// One bill of the day: its photo and state. Tap to take a new photo for it (until approved); × removes one not submitted.
+// One bill of the day: its photo and state. Until she submits it (or when admin sends it back): tap to take a new photo
+// for it, × removes it. Submitted, approved or paid: locked.
 function BillTile({ n, bill, local, open, busy, onPick, onRemove }) {
     const [line] = billLine(bill); // read aloud with the date check; not shown under the photo
     const [dText] = dateBadge(bill);
-    const canPick = open && !busy && !settled(bill);
-    const canRemove = open && !busy && (bill.status === 'draft' || bill.status === 'returned');
+    const canPick = open && !busy && (bill.status === 'draft' || bill.status === 'returned');
+    const canRemove = canPick;
     const body = (
         <View style={{ rowGap: 6 }}>
             {busy ? (
@@ -138,8 +140,12 @@ export default function Travel() {
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
     const [refreshing, setRefreshing] = useState(false);
-    const [day, setDay] = useState(null); // the chosen day (today until she picks another)
-    const [calendar, setCalendar] = useState(false); // this week's days (Monday to Sunday) are open
+    // The chosen day (today until she picks another) and whether this week's days (Monday to Sunday) are open.
+    // Back shows the ones before.
+    const [pick, setPick] = useBackState({ day: null, calendar: false });
+    const { day, calendar } = pick;
+    const setDay = (d) => setPick((p) => ({ ...p, day: d }));
+    const pickDay = (d) => setPick({ day: d, calendar: false });
     const [busy, setBusy] = useState(null); // a bill id, or 'date|new', while it uploads
     const [sending, setSending] = useState(false);
     const [local, setLocal] = useState({}); // photos she took this time, shown until the server has them
@@ -162,6 +168,7 @@ export default function Travel() {
 
     // replace: the bill this photo replaces; none: a new bill.
     const upload = async (date, camera, replace) => {
+        let sent = null; // the photo sent: a refused one goes with her request
         try {
             if (camera) {
                 const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -174,6 +181,7 @@ export default function Travel() {
             setBusy(replace ?? `${date}|new`);
             const name = a.fileName || `bill_${date}.jpg`;
             const file = { name, data: a.base64 || (await base64Of({ uri: a.uri, name, type: a.mimeType || 'image/jpeg' })).data };
+            sent = { date, uri: a.uri, file };
             const { bill } = await uploadTravelBill(date, file, replace);
             setLocal((x) => ({ ...x, [bill.id]: a.uri }));
             Toast.show({ type: 'success', text1: 'Bill added: the date matches', text2: 'Check the amount below, then submit.' });
@@ -187,6 +195,7 @@ export default function Travel() {
             if ([409, 422, 503].includes(e.status)) {
                 const start = /^This bill is dated/.test(e.message) ? 'date' : e.status === 503 || /No date could be read/.test(e.message) ? 'unread' : '';
                 if (await ask({ title: 'Bill not added', text: e.message, icon: 'warning-circle', ok: 'Send a request', cancel: 'Close' })) {
+                    if (sent) holdBill(sent); // the request uses this photo as the bill
                     router.push({ pathname: '/travel-request', params: { date, type: start } });
                 }
             }
@@ -345,7 +354,7 @@ export default function Travel() {
                                 {pickDays.map((d) => {
                                     const on = d === shown && !calendar, dot = dotOf(d);
                                     return (
-                                        <Pressable key={d} onPress={() => { setDay(d); setCalendar(false); }} accessibilityRole="button" accessibilityState={{ selected: on }}
+                                        <Pressable key={d} onPress={() => pickDay(d)} accessibilityRole="button" accessibilityState={{ selected: on }}
                                             accessibilityLabel={`${d === today ? 'Today' : 'Yesterday'}, ${dayjs(d).format('dddd D MMMM YYYY')}${on ? ', chosen' : ''}`}
                                             style={{ flex: 1, minHeight: 64, borderRadius: 14, alignItems: 'center', justifyContent: 'center', rowGap: 2,
                                                 backgroundColor: on ? M.primary : M.surfaceLowest }}>
@@ -359,7 +368,7 @@ export default function Travel() {
                                     const other = !pickDays.includes(shown); // a day chosen from the calendar
                                     const on = other || calendar;
                                     return (
-                                        <Pressable onPress={() => setCalendar((c) => !c)} accessibilityRole="button" accessibilityState={{ expanded: calendar }}
+                                        <Pressable onPress={() => setPick((p) => ({ ...p, calendar: !p.calendar }))} accessibilityRole="button" accessibilityState={{ expanded: calendar }}
                                             accessibilityLabel={other ? `Calendar, ${dayjs(shown).format('dddd D MMMM YYYY')} chosen` : 'Choose another day of this week'}
                                             style={{ flex: 1, minHeight: 64, borderRadius: 14, alignItems: 'center', justifyContent: 'center', rowGap: 2,
                                                 backgroundColor: on ? M.primary : M.surfaceLowest }}>
@@ -376,7 +385,7 @@ export default function Travel() {
                                         {weekDays.map((d) => {
                                             const later = d > today, on = d === shown, dot = dotOf(d);
                                             return (
-                                                <Pressable key={d} disabled={later} onPress={() => { setDay(d); setCalendar(false); }}
+                                                <Pressable key={d} disabled={later} onPress={() => pickDay(d)}
                                                     accessibilityRole="button" accessibilityState={{ selected: on, disabled: later }}
                                                     accessibilityLabel={`${dayjs(d).format('dddd D MMMM YYYY')}${on ? ', chosen' : ''}`}
                                                     style={{ flex: 1, minHeight: 60, borderRadius: 12, alignItems: 'center', justifyContent: 'center', rowGap: 2,

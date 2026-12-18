@@ -101,6 +101,11 @@ const SCHEMA = [
   // A file sent in a chat (photo, PDF or Word document, under 10 MB); its message's body is the file name.
   `CREATE TABLE IF NOT EXISTS chat_files (
     message_id INT PRIMARY KEY, name VARCHAR(160) NOT NULL, type VARCHAR(120) NOT NULL, size INT NOT NULL, data MEDIUMBLOB NOT NULL)`,
+  // Wrong visit PINs per visit and step (visits.mjs verifyPin): n since the last wait, total in all, locked_until (ms).
+  // Kept here, not in memory, so a restart does not reset them. Deleted on the right PIN or by the admin's unlock.
+  `CREATE TABLE IF NOT EXISTS nurse_pin_tries (
+    booking_id VARCHAR(30) NOT NULL, date DATE NOT NULL, step VARCHAR(10) NOT NULL, n INT NOT NULL DEFAULT 0,
+    total INT NOT NULL DEFAULT 0, locked_until BIGINT NULL, PRIMARY KEY (booking_id, date, step))`,
   // The earlier "ask to edit" requests (no longer used; kept for their history).
   `CREATE TABLE IF NOT EXISTS nurse_edit_requests (
     id INT AUTO_INCREMENT PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL, reason VARCHAR(200) NULL,
@@ -114,14 +119,20 @@ export async function setup() {
   // other side's app (delivered_ms; also added by the Cradlewell server).
   const [cols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'chat_messages'");
   for (const c of ['edited_ms', 'pinned_ms', 'delivered_ms']) if (!cols.some((x) => x.c === c)) await db().query(`ALTER TABLE chat_messages ADD COLUMN ${c} BIGINT NULL`);
+  // For marking her waiting messages delivered (live.mjs chatDelivered) without reading the whole table.
+  const [[ix]] = await db().query("SELECT COUNT(*) AS n FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'chat_messages' AND index_name = 'chat_delivered'");
+  if (!ix.n) await db().query('ALTER TABLE chat_messages ADD INDEX chat_delivered (nurse_id, sender, delivered_ms)');
   // Each phone's push token is tied to the email and mobile she signed in with (nurse_key). Phones saved before that get
   // her details as they are now.
   const [dcols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'nurse_devices'");
   if (!dcols.some((x) => x.c === 'nurse_key')) await db().query('ALTER TABLE nurse_devices ADD COLUMN nurse_key VARCHAR(64) NULL');
   const [old] = await db().query('SELECT d.token, p.email, p.phone FROM nurse_devices d JOIN professionals p ON p.id = d.nurse_id WHERE d.nurse_key IS NULL');
   for (const r of old) await db().query('UPDATE nurse_devices SET nurse_key = ? WHERE token = ?', [deviceKey(r), r.token]);
-  // Leave approved before nurse_leave_links existed kept its one row in nurse_leave_requests.leave_id.
-  await db().query('INSERT IGNORE INTO nurse_leave_links (request_id, leave_id) SELECT id, leave_id FROM nurse_leave_requests WHERE leave_id IS NOT NULL');
+  // Leave approved before nurse_leave_links existed kept its one row in nurse_leave_requests.leave_id (no longer written).
+  // Copied only while that row is still in leaves and linked to no request yet, so a removed or moved row never comes back.
+  await db().query(`INSERT IGNORE INTO nurse_leave_links (request_id, leave_id) SELECT r.id, r.leave_id FROM nurse_leave_requests r
+    JOIN leaves l ON l.id = r.leave_id WHERE NOT EXISTS (SELECT 1 FROM nurse_leave_links k WHERE k.leave_id = r.leave_id)`);
+  await db().query('DELETE FROM nurse_pin_tries WHERE date < CURDATE() - INTERVAL 30 DAY'); // old visits
   // An approval cut off by a stop (status 'approving') is finished by attendance.mjs finishApprovals() at start.
   // First start: visits already assigned count as announced (no flood of "new visit" notifications).
   if (!had.n) {
@@ -185,7 +196,10 @@ export const deviceKey = (n) => createHash('sha256').update(`device:${nurseKey(n
 // Adds one notification to each nurse's list in the app (GET /api/app/nurse/inbox).
 export async function inboxAdd(nurseIds, { kind, title, body }) {
   if (!nurseIds.length) return;
-  await db().query('INSERT INTO nurse_inbox (nurse_id, kind, title, body, created_at) VALUES ?', [nurseIds.map((id) => [id, kind, title, body, new Date()])]);
+  // Cut to the columns' size: the database refuses longer text, and the notification would be lost.
+  const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  await db().query('INSERT INTO nurse_inbox (nurse_id, kind, title, body, created_at) VALUES ?',
+    [nurseIds.map((id) => [id, kind.slice(0, 30), cut(title, 120), cut(body, 400), new Date()])]);
 }
 // Her list: the last 30 days, newest first (at most 50). { notifications: [{ id, kind, title, body, createdAt, read }], unread }.
 export async function inboxList(nurseId) {

@@ -7,6 +7,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react
 import AttendanceCard from '../../components/AttendanceCard';
 import { Icon } from '../../components/Icon';
 import { Button, Card, EmptyState, IconButton, M, ScreenHeader, T, toneColors, useLiveRefresh } from '../../components/ui';
+import { useBackState } from '../../components/BackButton';
 import { getAttendance } from '../../services/cradlewell';
 
 // Day colours: background, text, the same soft tints as the count cards. Off and other days grey.
@@ -84,7 +85,7 @@ function Calendar({ month, days, today, canNext, onMonth }) {
 
 export default function Attendance() {
     const thisMonth = dayjs().format('YYYY-MM');
-    const [month, setMonth] = useState(thisMonth);
+    const [month, setMonth] = useBackState(thisMonth); // Back goes to the month shown before
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
     const [refreshing, setRefreshing] = useState(false);

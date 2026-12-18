@@ -15,6 +15,7 @@ import Toast from 'react-native-toast-message';
 import { Avatar } from '../../components/ChatParts';
 import { Icon } from '../../components/Icon';
 import { BackHeader, Button, EmptyState, IconButton, M, RADIUS, T } from '../../components/ui';
+import { useBackClose } from '../../components/BackButton';
 import { chatFileUrl, deleteChat, editChat, getChat, pinChat, sendChat, sendChatFile } from '../../services/cradlewell';
 import { base64Of } from '../../services/profilechange';
 
@@ -108,6 +109,9 @@ export default function Chat() {
     const [picked, setPicked] = useState(null); // a file chosen but not sent yet: { uri, name, type, size }
     const [menu, setMenu] = useState(null); // the held message
     const [editing, setEditing] = useState(null); // the message she is editing
+    // Back: first stops editing, then drops the chosen file, then leaves the chat.
+    useBackClose(!!picked, () => setPicked(null));
+    useBackClose(!!editing, () => { setEditing(null); setText(''); });
     const busy = useRef(false);
 
     const load = useCallback(async () => {

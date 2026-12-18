@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, devicesOf } from './lib.mjs';
+import { db, devicesOf, inboxAdd } from './lib.mjs';
 import { push } from './visits.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -138,7 +138,11 @@ export async function sendChange(nurseId, body, now) {
   // Newer changes replace a request still waiting, so the care team only ever answers her latest.
   if (cur?.status === 'pending') {
     const [u] = await db().query("UPDATE nurse_profile_changes SET status = 'replaced' WHERE id = ? AND status = 'pending'", [cur.id]);
-    if (u.affectedRows === 1) await dropFiles(cur);
+    if (u.affectedRows !== 1) {
+      if (files) await rm(join(DIR, files), { recursive: true, force: true }).catch(() => {});
+      throw fail(409, 'Your earlier changes were just answered. Please reload.');
+    }
+    await dropFiles(cur);
   }
   await db().query(`INSERT INTO nurse_profile_changes (nurse_id, before_json, after_json, photo, documents, created_at) VALUES (?,?,?,?,?,?)`,
     [nurseId, JSON.stringify({ fields: before, photo: prevPhoto, documents: prevDocs }), JSON.stringify({ fields: after, ...(docsChanged ? { keep } : {}) }),
@@ -175,19 +179,21 @@ export async function changeDocuments(nurseId, body, now) {
     await writeFile(join(DIR, file), d.data);
     added.push({ file, name: d.name, type: d.type });
   }
-  for (const x of gone) await rm(join(DIR, x.file), { force: true }).catch(() => {});
   const docs = [...stay, ...added];
   const docsChanged = docs.length > 0 || keep.length !== had.length;
   const otherChanges = pending && (pending.photo || Object.keys(FIELDS).some((k) => (before.fields?.[k] ?? '') !== (after.fields?.[k] ?? '')));
   const afterJson = JSON.stringify({ fields: after.fields, ...(docsChanged ? { keep } : {}) });
   if (pending) {
     if (!docsChanged && !otherChanges) { // nothing left to approve: withdrawn
-      await db().query("UPDATE nurse_profile_changes SET status = 'replaced' WHERE id = ? AND status = 'pending'", [pending.id]);
+      const [u] = await db().query("UPDATE nurse_profile_changes SET status = 'replaced' WHERE id = ? AND status = 'pending'", [pending.id]);
+      if (u.affectedRows !== 1) throw fail(409, 'Your changes were just answered. Please reload and try again.');
       await dropFiles(pending);
     } else {
       const [u] = await db().query("UPDATE nurse_profile_changes SET after_json = ?, documents = ? WHERE id = ? AND status = 'pending'",
         [afterJson, docsChanged ? JSON.stringify(docs) : null, pending.id]);
       if (u.affectedRows !== 1) throw fail(409, 'Your changes were just answered. Please reload and try again.');
+      // Only now: had it been answered meanwhile, the answered change still needs these files.
+      for (const x of gone) await rm(join(DIR, x.file), { force: true }).catch(() => {});
     }
   } else {
     if (!docsChanged) throw fail(400, 'You have not changed anything.');
@@ -211,7 +217,8 @@ export async function changeApplied(nurseId, body, now) {
   if (!r) throw fail(409, 'There is no approved change to save.');
   // Her Cradlewell record first: if that fails the change stays approved, and her app tries again next time.
   await toCradlewell(r);
-  await db().query("UPDATE nurse_profile_changes SET status = 'applied', applied_at = ? WHERE id = ? AND status = 'approved'", [stamp(now), id]);
+  const [u] = await db().query("UPDATE nurse_profile_changes SET status = 'applied', applied_at = ? WHERE id = ? AND status = 'approved'", [stamp(now), id]);
+  if (u.affectedRows === 1) await dropFiles(r); // saved on the sign-in server (and the photo copied to Cradlewell)
   return { ok: true, ...await myChange(nurseId) };
 }
 
@@ -263,13 +270,35 @@ export async function decideChange(body, now) {
     [status, note, stamp(now), id]);
   if (u.affectedRows !== 1) throw fail(409, 'This request was already answered or replaced by newer changes.');
   const [[r]] = await db().query('SELECT * FROM nurse_profile_changes WHERE id = ?', [id]);
+  if (status === 'rejected') await dropFiles(r); // never saved, so its files are not needed
+  // Kept in her Notifications list (the app shows no "not approved" card) and sent to her phone.
+  // A change of documents only says which ones and opens My Documents (kind 'documents'); others open her profile.
+  const c = out(r, adminFile);
+  const docsOnly = c.changed.length > 0 && c.changed.every((k) => k === 'documents');
+  const reason = note ? `Reason: ${note}` : '';
+  let note_;
+  if (docsOnly) {
+    const keep = new Set((c.after.documents ?? []).filter((d) => d.kept).map((d) => d.path));
+    const added = (c.after.documents ?? []).filter((d) => !d.kept).map((d) => d.name);
+    const removed = c.before.documents.filter((d) => !keep.has(d.path)).map((d) => d.name);
+    const which = [added.length ? `add ${added.join(', ')}` : '', removed.length ? `delete ${removed.join(', ')}` : ''].filter(Boolean).join('; ');
+    note_ = {
+      kind: 'documents',
+      title: status === 'approved' ? 'Document changes approved' : 'Document changes not approved',
+      body: status === 'approved' ? 'Open the app to finish.' : reason || (which ? `Not changed: ${which}.` : 'Please send again.'),
+    };
+  } else {
+    note_ = {
+      kind: 'profile-edit',
+      title: status === 'approved' ? 'Profile changes approved' : 'Profile changes not approved',
+      body: status === 'approved' ? 'Open the app to finish.' : reason || 'Please edit and send again.',
+    };
+  }
+  try { await inboxAdd([r.nurse_id], note_); } catch (e) { console.log('Profile change notification not saved:', e.message); }
   try {
     const devices = await devicesOf([r.nurse_id]);
     if (devices.length) await push(devices.map((d) => ({ to: d.token, sound: 'default', channelId: 'default', priority: 'high',
-      title: status === 'approved' ? 'Profile changes approved' : 'Profile changes not approved',
-      body: status === 'approved' ? 'Open the app to finish updating your profile.'
-        : `Your profile was not changed.${note ? ` ${note}` : ''}`,
-      data: { kind: 'profile-edit', id } })));
+      title: note_.title, body: note_.body, data: { kind: note_.kind, id } })));
   } catch (e) { console.log('Profile change notification not sent:', e.message); }
   return { ok: true, change: out(r, adminFile) };
 }

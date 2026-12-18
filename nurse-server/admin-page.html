@@ -283,18 +283,48 @@
   .lv-det-h .icon-btn { width: 32px; height: 32px; font-size: 22px; line-height: 1; }
   .lv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 24px; margin: 0; }
   .lv-grid dt { color: var(--muted); font-size: 13px; } .lv-grid dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
-  .lv-foot { margin: 14px 0 0; color: var(--faint); font-size: 12.5px; } .lv-cancel { margin-top: 12px; }
+  .lv-foot { margin: 14px 0 0; color: var(--faint); font-size: 12.5px; }
   .lv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   @media (max-width: 760px) { .lv-grid { grid-template-columns: 1fr 1fr; } }
-  .clash-box { margin-top: 16px; border: 1px solid #F1DFB8; background: var(--wait-soft); border-radius: 12px; padding: 14px; color: #5E4210; }
-  .clash-h { display: flex; gap: 12px; align-items: flex-start; } .clash-h b { display: block; font-size: 14.5px; } .clash-h span { font-size: 13.5px; }
-  .clash-ic { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: var(--wait); display: grid; place-items: center; flex: none; }
-  .clash-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-  .clash-list li { display: flex; align-items: center; gap: 16px; background: #fff; border-radius: 10px; padding: 8px 12px; color: var(--ink); font-size: 14px; }
-  .clash-day { width: 64px; flex: none; text-align: center; border-right: 1px solid var(--line-2); padding-right: 12px; }
-  .clash-day b { display: block; font-size: 17px; line-height: 1.1; } .clash-day small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
-  .clash-time { font-weight: 600; min-width: 170px; } .clash-fam { color: var(--muted); }
-  .clash-list li.clash-more { justify-content: center; color: var(--muted); }
+  .clash-box { margin-top: 16px; border: 1px solid #F1DFB8; background: #fff; border-radius: 14px; overflow: hidden; color: var(--ink); }
+  .clash-h { display: flex; gap: 12px; align-items: center; padding: 14px 16px; background: var(--wait-soft); color: #5E4210; }
+  .clash-h > div:nth-child(2) { flex: 1; } .clash-h b { display: block; font-size: 15px; } .clash-h span { font-size: 13px; }
+  .clash-ic { width: 38px; height: 38px; border-radius: 50%; background: #fff; color: var(--wait); display: grid; place-items: center; flex: none; }
+  .clash-pill { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #fff; color: #9A6712; border: 1px solid #F1DFB8; white-space: nowrap; }
+  .clash-t { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .clash-t th { text-align: left; font-size: 12px; font-weight: 600; color: var(--faint); padding: 10px 16px; border-bottom: 1px solid var(--line-2); background: #fff; }
+  .clash-t td { padding: 12px 16px; border-bottom: 1px solid var(--line-2); vertical-align: middle; background: #fff; }
+  .clash-t tr:last-child td { border-bottom: 0; }
+  .c-rng { display: flex; gap: 8px; align-items: center; } .c-rng .arrow { color: var(--faint); font-weight: 700; }
+  .c-cal { width: 42px; border: 1px solid var(--line); border-radius: 8px; text-align: center; overflow: hidden; flex: none; background: #fff; }
+  .c-cal small { display: block; background: #FDECEA; color: #B42318; font-size: 10px; font-weight: 700; padding: 1px 0; }
+  .c-cal b { display: block; font-size: 16px; padding: 2px 0; }
+  .c-rl { margin-left: 6px; } .c-rl b { display: block; } .c-rl span { color: var(--muted); font-size: 12.5px; }
+  .c-time { font-weight: 600; white-space: nowrap; }
+  .c-fam { display: flex; gap: 8px; align-items: center; } .c-fam .avatar { width: 28px; height: 28px; font-size: 11px; }
+  .c-need { font-size: 12px; font-weight: 700; color: #B42318; background: #FDECEA; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .c-pend { color: #9A6712; background: var(--wait-soft); }
+  .clash-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; background: #FCFCFD; border-top: 1px solid var(--line-2); font-size: 13px; color: var(--muted); }
+  .clash-solo { margin-top: 12px; display: flex; justify-content: flex-end; }
+  .btn.warn { color: #B42318; border-color: #F3C5C0; } .btn.warn:hover { background: #FFF8F7; }
+  .btn.danger { background: #D92D20; border-color: #D92D20; color: #fff; } .btn.danger:hover { background: #B42318; }
+  .cdlg { width: min(460px, calc(100vw - 32px)); }
+  .cd-h { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; } .cd-h h2 { margin: 0; } .cd-h small { color: var(--muted); font-size: 13px; }
+  .cd-ic { width: 42px; height: 42px; border-radius: 50%; background: #FDECEA; color: #C4320A; display: grid; place-items: center; flex: none; }
+  .cd-who { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--brand-tint); }
+  .cd-who b { display: block; } .cd-who span { color: var(--muted); font-size: 13px; }
+  .cd-days { display: flex; gap: 4px; margin: 14px 0 6px; flex-wrap: wrap; }
+  .cd-days i { flex: 1 0 36px; font-style: normal; text-align: center; font-size: 12px; padding: 6px 0; border-radius: 8px; line-height: 1.2; }
+  .cd-days i small { display: block; font-size: 10.5px; opacity: .8; }
+  .cd-days .past { background: #F1F2F5; color: var(--faint); } .cd-days .keep { background: #FFF5DB; color: #7A5513; }
+  .cd-days .rm { background: #FDECEA; color: #B42318; outline: 1.5px solid #F3C5C0; outline-offset: -1.5px; }
+  .cd-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+  .cd-legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; background: var(--c); }
+  .cd-sum { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border: 1px dashed #F3C5C0; border-radius: 10px; background: #FFF8F7; font-size: 13.5px; }
+  .cd-sum b { color: #B42318; } .cd-sum .n { margin-left: auto; color: var(--muted); } .cd-sum:empty { display: none; }
+  .cd-count { text-align: right; font-size: 12px; color: var(--faint); margin-top: 3px; }
+  .cd-note { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--brand-tint); color: var(--brand-ink); font-size: 13px; }
+  .cd-note .i { flex: none; margin-top: 1px; }
   /* Travel bills: one card per nurse, her week's bill photos as tiles */
   .tv-week { display: flex; align-items: center; gap: 8px; } .tv-week b { min-width: 150px; text-align: center; }
   .tv-nurse { border-top: 1px solid var(--line-2); padding: 16px 0; } .tv-nurse:first-of-type { border-top: 0; padding-top: 4px; }
@@ -316,6 +346,8 @@
   .tv-rq .det { grid-column: 1 / -1; white-space: pre-wrap; } .tv-rq .rep { grid-column: 1 / -1; font-size: 14px; color: var(--muted); }
   .tv-rq .amt { display: flex; align-items: center; gap: 6px; } .tv-rq .amt input { width: 110px; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; font: inherit; }
   .pill.paid { background: var(--brand-soft); color: var(--brand-ink); }
+  .tv-rq.has-photo { grid-template-columns: 96px 1fr auto; }
+  .tv-rq-photo img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); display: block; background: var(--line-2); }
   .tv-rq .acts { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
   .pill.open { background: var(--wait-soft); color: #7A5513; } .pill.accepted { background: var(--present-soft); color: #23664A; } .pill.declined { background: var(--absent-soft); color: #94403B; }
   .pill.returned { background: var(--absent-soft); color: #94403B; } .pill.paid { background: var(--brand-soft); color: var(--brand-ink); }
@@ -332,6 +364,9 @@
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h3.5A2 2 0 0 1 19.5 6.5v11a2 2 0 0 1-2 2H14M10 16.5 14.5 12 10 7.5M14.5 12H4"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
+  <symbol id="i-cal-x" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M16 3v4M8 3v4M3.5 10h17M10 13.5l4 4M14 13.5l-4 4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 0-14.6-4.2M4 4v3.5h3.5M4 12.5a8 8 0 0 0 14.6 4.2M20 20v-3.5h-3.5"/></symbol>
 </svg>
@@ -474,18 +509,23 @@
   </form>
 </dialog>
 
-<dialog id="cdlg">
+<dialog id="cdlg" class="cdlg">
   <form method="dialog" id="cdlg-form" novalidate>
-    <h2>Cancel leave</h2>
-    <p id="cdlg-text"></p>
+    <div class="cd-h"><div class="cd-ic"><svg class="i"><use href="#i-cal-x"/></svg></div><div><h2>Cancel leave</h2><small>Choose the days she will work instead</small></div></div>
+    <div class="cd-who"><div class="avatar sm" id="cdlg-av"></div><div><b id="cdlg-name"></b><span id="cdlg-text"></span></div></div>
+    <div class="cd-days" id="cdlg-days"></div>
+    <div class="cd-legend"><span style="--c:#E3E5ED">Passed, stays leave</span><span style="--c:#F3C5C0">Leave removed</span><span style="--c:#FFE1A3">Leave kept</span></div>
     <div class="range">
       <label>From<input type="date" id="cdlg-from" required></label>
       <label>To<input type="date" id="cdlg-to" required></label>
     </div>
+    <div class="cd-sum" id="cdlg-sum"></div>
     <label class="lab" for="cdlg-note">Reason for removing the leave</label>
     <textarea id="cdlg-note" maxlength="120" required placeholder="For example: Cover could not be found for these days"></textarea>
+    <div class="cd-count" id="cdlg-count">0 / 120</div>
+    <div class="cd-note"><svg class="i"><use href="#i-info"/></svg><span id="cdlg-info"></span></div>
     <p class="err" id="cdlg-err" role="alert"></p>
-    <div class="actions"><button class="btn" value="cancel" type="submit" formnovalidate>Keep leave</button><button class="btn primary" value="ok" type="submit" id="cdlg-ok">Remove leave</button></div>
+    <div class="actions"><button class="btn" value="cancel" type="submit" formnovalidate>Keep leave</button><button class="btn danger" value="ok" type="submit" id="cdlg-ok">Remove leave</button></div>
   </form>
 </dialog>
 
@@ -812,42 +852,86 @@ function decideButtons(path, id, okText, reload) {
   ok.onclick = () => go('approve'); no.onclick = () => go('reject');
   return [ok, no];
 }
-// Visits still assigned to her on her leave days: cover must be planned in the Cradlewell dashboard.
-function clashBox(l) {
+// Visits still assigned to her on her leave days: cover must be planned in the Cradlewell dashboard. One row per family
+// and timing for each run of working days in a row (a Sunday does not split it; a missing working day does). foot: the Cancel leave button, shown at the bottom.
+const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+const dayGap = (a, b) => Math.round((Date.UTC(...parts(b).map((v, i) => (i === 1 ? v - 1 : v))) - Date.UTC(...parts(a).map((v, i) => (i === 1 ? v - 1 : v)))) / 864e5);
+const wd = (d) => { const [y, m, x] = parts(d); return WEEK[new Date(Date.UTC(y, m - 1, x)).getUTCDay()].slice(0, 3); };
+const dmon = (d) => { const [, m, x] = parts(d); return x + ' ' + MON[m - 1]; };
+const isSun = (d) => { const [y, m, x] = parts(d); return new Date(Date.UTC(y, m - 1, x)).getUTCDay() === 0; };
+const workDays = (a, b) => { let n = 0; for (let d = a; d <= b; d = shift(d, 1)) if (!isSun(d)) n++; return n; }; // Sundays are off
+const fromNow = (d) => { const n = dayGap(istToday(), d); return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days'; };
+function clashBox(l, foot) {
   if (!l.conflicts?.length) return null;
-  const n = l.conflicts.length, box = el('div', 'clash-box'), head = el('div', 'clash-h'), txt = el('div');
-  txt.append(el('b', null, (l.status === 'pending' ? 'Clashes with ' : 'Cover needed for ') + n + ' visit' + (n > 1 ? 's' : '') + ' assigned to her'),
-    el('span', null, l.status === 'pending' ? 'If you approve, plan a backup nurse for these in the Cradlewell dashboard.' : 'Assign another nurse to these in the Cradlewell dashboard.'));
-  const ic = el('div', 'clash-ic'); ic.append(icon('clock'));
-  head.append(ic, txt);
-  // One row per visit: the day, the time and the family.
-  const ul = el('ul', 'clash-list');
-  for (const v of l.conflicts.slice(0, 5)) {
-    const [y, m, x] = parts(v.date), li = el('li'), day = el('div', 'clash-day');
-    day.append(el('b', null, String(x)), el('small', null, MON[m - 1] + ' · ' + WEEK[new Date(Date.UTC(y, m - 1, x)).getUTCDay()].slice(0, 3)));
-    li.append(day, el('span', 'clash-time', t12(v.start) + ' – ' + t12(v.end)), el('span', 'clash-fam', v.family));
-    ul.append(li);
+  const pending = l.status === 'pending', n = l.conflicts.length, box = el('div', 'clash-box'), head = el('div', 'clash-h'), txt = el('div');
+  const fams = new Set(l.conflicts.map((v) => v.family)).size;
+  txt.append(el('b', null, (pending ? 'Clashes with ' : 'Cover needed for ') + n + ' visit' + (n > 1 ? 's' : '')),
+    el('span', null, pending ? 'If you approve, plan a backup nurse for these visits.' : l.nurseName + ' is on leave. Assign another nurse in the Cradlewell dashboard.'));
+  const ic = el('div', 'clash-ic'); ic.append(icon('alert'));
+  head.append(ic, txt, el('span', 'clash-pill', n + ' visit' + (n > 1 ? 's' : '') + ' · ' + fams + ' famil' + (fams > 1 ? 'ies' : 'y')));
+  const runs = [];
+  for (const v of [...l.conflicts].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))) {
+    const r = runs.find((x) => x.family === v.family && x.start === v.start && x.end === v.end && workDays(shift(x.to, 1), shift(v.date, -1)) === 0);
+    if (r) { if (v.date > r.to) r.to = v.date; r.count++; } else runs.push({ ...v, from: v.date, to: v.date, count: 1 });
   }
-  if (n > 5) ul.append(el('li', 'clash-more', 'and ' + (n - 5) + ' more'));
-  box.append(head, ul);
+  const cal = (d) => { const c = el('div', 'c-cal'), [, m, x] = parts(d); c.append(el('small', null, MON[m - 1].toUpperCase()), el('b', null, String(x))); return c; };
+  const t = el('table', 'clash-t'), hr = el('tr');
+  for (const h of ['From → To', 'Shift', 'Family', 'Status']) hr.append(el('th', null, h));
+  const tb = el('tbody');
+  for (const r of runs) {
+    const rng = el('div', 'c-rng'), rl = el('div', 'c-rl');
+    const one = r.from === r.to;
+    rl.append(el('b', null, one ? wd(r.from) + ' ' + dmon(r.from) : wd(r.from) + ' ' + dmon(r.from) + ' – ' + wd(r.to) + ' ' + dmon(r.to)),
+      el('span', null, r.count + ' visit' + (r.count > 1 ? 's' : '') + ' · ' + (one ? fromNow(r.from) : 'starts ' + fromNow(r.from))));
+    if (one) rng.append(cal(r.from), rl); else rng.append(cal(r.from), el('span', 'arrow', '→'), cal(r.to), rl);
+    const fam = el('div', 'c-fam'); fam.append(el('div', 'avatar sm', initials(r.family)), el('span', null, r.family));
+    const tr = el('tr'), td = (c) => { const x = el('td'); x.append(c); return x; };
+    tr.append(td(rng), td(el('span', 'c-time', t12(r.start) + ' – ' + t12(r.end))), td(fam), td(el('span', 'c-need' + (pending ? ' c-pend' : ''), pending ? 'Clashes' : 'Needs cover')));
+    tb.append(tr);
+  }
+  const th = el('thead'); th.append(hr); t.append(th, tb);
+  box.append(head, t);
+  if (foot) { const fo = el('div', 'clash-foot'); fo.append(el('span', null, 'No backup nurse found? You can cancel her leave for these days.'), foot); box.append(fo); }
   return box;
 }
 // Approved leave not over yet: the admin picks the days to remove (from cancelFrom, which is today before the attendance
 // window closes, else tomorrow, to the last day) and writes the reason, which the nurse sees on her leave card.
+// Sundays are off: not shown in the strip and not counted. The day strip shows each leave day: passed (stays leave), removed (From–To) or kept; it follows the dates as they change.
 const cdlg = $('cdlg');
 function askCancel(l) {
   return new Promise((done) => {
-    const from = $('cdlg-from'), to = $('cdlg-to'), note = $('cdlg-note'), err = $('cdlg-err');
+    const from = $('cdlg-from'), to = $('cdlg-to'), note = $('cdlg-note'), err = $('cdlg-err'), ok = $('cdlg-ok');
     for (const i of [from, to]) { i.min = l.cancelFrom; i.max = l.to; }
-    from.value = l.cancelFrom; to.value = l.to; note.value = ''; err.textContent = '';
-    $('cdlg-text').textContent = l.nurseName + ' · ' + (l.from === l.to ? dshort(l.from) : dshort(l.from) + ' – ' + dshort(l.to))
-      + (l.cancelFrom > l.from ? '. Days before ' + dshort(l.cancelFrom) + ' have passed and stay leave.' : '.')
-      + ' She must mark attendance on the removed days.';
+    let first = l.cancelFrom; while (isSun(first) && first < l.to) first = shift(first, 1); // start on a working day
+    from.value = first; to.value = l.to; note.value = ''; err.textContent = '';
+    $('cdlg-av').textContent = initials(l.nurseName);
+    $('cdlg-name').textContent = l.nurseName;
+    const total = workDays(l.from, l.to);
+    $('cdlg-text').textContent = 'On leave ' + (l.from === l.to ? dshort(l.from) : period(l)) + ' · ' + total + ' day' + (total > 1 ? 's' : '');
+    const draw = () => {
+      const a = from.value, b = to.value, okRange = a && b && a <= b, strip = [];
+      for (let d = l.from; d <= l.to; d = shift(d, 1)) {
+        if (isSun(d)) continue;
+        const i = el('i', d < l.cancelFrom ? 'past' : okRange && d >= a && d <= b ? 'rm' : 'keep');
+        i.append(String(parts(d)[2]), el('small', null, wd(d))); strip.push(i);
+      }
+      $('cdlg-days').replaceChildren(...(total <= 31 ? strip : []));
+      const sum = $('cdlg-sum');
+      if (!okRange || !workDays(a, b)) { sum.replaceChildren(); ok.textContent = 'Remove leave'; $('cdlg-info').textContent = l.nurseName + ' sees this reason in her app.'; return; }
+      const n = workDays(a, b);
+      let a2 = a, b2 = b; while (isSun(a2)) a2 = shift(a2, 1); while (isSun(b2)) b2 = shift(b2, -1); // shown without Sundays
+      sum.replaceChildren('Removing leave:', el('b', null, wd(a2) + ' ' + dmon(a2)), ...(a2 === b2 ? [] : [el('span', null, '→'), el('b', null, wd(b2) + ' ' + dmon(b2))]), el('span', 'n', n + ' day' + (n > 1 ? 's' : '')));
+      ok.textContent = 'Remove ' + n + ' day' + (n > 1 ? 's' : '');
+      const info = $('cdlg-info'); info.replaceChildren(l.nurseName + ' sees this reason in her app and must mark attendance on ', el('b', null, a2 === b2 ? dmon(a2) : dmon(a2) + ' – ' + dmon(b2)), '.');
+    };
+    from.oninput = to.oninput = draw; draw();
+    note.oninput = () => { $('cdlg-count').textContent = note.value.length + ' / 120'; }; note.oninput();
     $('cdlg-form').onsubmit = (e) => {
       if (e.submitter?.value !== 'ok') return;
       const bad = !from.value || !to.value ? 'Choose the From and To dates.'
         : from.value > to.value ? 'From must be on or before To.'
         : from.value < l.cancelFrom || to.value > l.to ? 'Choose dates from ' + dshort(l.cancelFrom) + ' to ' + dshort(l.to) + '.'
+        : !workDays(from.value, to.value) ? 'Choose at least one working day. Sundays are off.'
         : note.value.trim().length < 3 ? 'Write the reason for removing the leave.' : '';
       if (bad) { e.preventDefault(); err.textContent = bad; }
     };
@@ -856,7 +940,7 @@ function askCancel(l) {
   });
 }
 function cancelButton(l) {
-  const b = el('button', 'btn', 'Cancel leave'); b.type = 'button';
+  const b = el('button', 'btn warn', 'Cancel leave'); b.type = 'button';
   b.onclick = async () => {
     const pick = await askCancel(l);
     if (!pick) return;
@@ -933,8 +1017,9 @@ function renderLeave() {
       if (l.status !== 'approved' || l.note) item(l.status === 'approved' ? 'Admin note' : ON === 'Rejected' ? 'Rejection reason' : 'Cancellation reason', note);
     }
     panel.append(head, grid);
-    const clash = clashBox(l); if (clash) panel.append(clash);
-    if (l.cancelFrom) { const c = el('div', 'lv-cancel'); c.append(cancelButton(l)); panel.append(c); }
+    const cb = l.cancelFrom ? cancelButton(l) : null, clash = clashBox(l, cb);
+    if (clash) panel.append(clash);
+    else if (cb) { const c = el('div', 'clash-solo'); c.append(cb); panel.append(c); }
     box.append(panel);
     const tr2 = el('tr', 'more'); tr2.append(box);
     return [tr, tr2];
@@ -1069,7 +1154,7 @@ function billTile(b) {
       const amount = Number(inp.value);
       if (!/^\d{1,5}(\.\d{1,2})?$/.test(inp.value.trim()) || amount <= 0) { inp.focus(); return error('Type the amount on the bill, with paise if any, for example 41.04.'); }
       ok.disabled = no.disabled = true;
-      try { await post('/api/admin/travel/decide', { id: b.id, decision: 'approve', amount }); error(''); } catch (e) { error(e.message); }
+      try { await post('/api/admin/travel/decide', { id: b.id, uploadedAt: b.uploadedAt, decision: 'approve', amount }); error(''); } catch (e) { error(e.message); }
       loadTravel();
     };
     no.onclick = async () => {
@@ -1077,7 +1162,7 @@ function billTile(b) {
       if (note === null) return;
       if (note.length < 3) return error('Write why the bill is sent back, for example: too blurry to read.');
       ok.disabled = no.disabled = true;
-      try { await post('/api/admin/travel/decide', { id: b.id, decision: 'return', note }); error(''); } catch (e) { error(e.message); }
+      try { await post('/api/admin/travel/decide', { id: b.id, uploadedAt: b.uploadedAt, decision: 'return', note }); error(''); } catch (e) { error(e.message); }
       loadTravel();
     };
     if (b.copy) { ok.disabled = true; ok.title = 'A copy of a bill already uploaded: send it back.'; }
@@ -1096,9 +1181,16 @@ function renderRequests() {
   $('tv-req-count').hidden = !tvData.openRequests;
   $('tv-req').replaceChildren(...list.map((q) => {
     const row = el('div', 'tv-rq'), left = el('div');
+    // The photo she sent with it (the bill), so admin can check the request; opens full size.
+    if (q.hasPhoto) {
+      row.classList.add('has-photo');
+      const a = el('a', 'tv-rq-photo'); a.href = '/api/admin/travel/request/photo?id=' + q.id; a.target = '_blank'; a.rel = 'noopener';
+      const img = el('img'); img.src = a.href; img.alt = 'Bill photo for this request'; img.loading = 'lazy'; a.append(img); row.append(a);
+    }
     left.append(el('div', 'what', q.label + (q.amount ? ' · ' + rs(q.amount) : '')),
       el('div', 'meta', q.name + (q.phone ? ' · ' + q.phone : '') + ' · travel on ' + dlong(q.date) + ' · sent ' + when(q.createdAt)));
     // The same amount as a bill of hers that day: it may be the same bill asked for twice.
+    if (!q.hasPhoto) left.append(el('div', 'when', 'No photo sent'));
     if (q.sameAsBill && q.status !== 'declined') left.append(el('div', 'when bad', '⚠ Same amount as a bill of this day that is ' + ({ pending: 'waiting', approved: 'approved', paid: 'paid' }[q.sameAsBill.status] || q.sameAsBill.status) + '. Check it is not the same bill before you add money.'));
     const acts = el('div', 'acts');
     acts.append(el('span', 'pill ' + q.status, RQ[q.status] || q.status));

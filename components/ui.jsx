@@ -4,7 +4,7 @@ import { useFocusEffect, useSegments } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Dimensions, Modal, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { goBack } from './BackButton';
+import { goBack, undoStep } from './BackButton';
 import { getMonth, getVisits } from '../services/cradlewell';
 import { Icon } from './Icon';
 import Notification from './Notification';
@@ -295,7 +295,8 @@ export function BackHeader({ title, onBack, right }) {
     const insets = useSafeAreaInsets();
     return (
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 4, paddingTop: insets.top + 4, backgroundColor: M.surface, columnGap: 4 }}>
-            <IconButton name="arrow-left" label="Back" onPress={onBack} color={M.onSurface} />
+            {/* A change she made on this screen is undone first (components/BackButton.js). */}
+            <IconButton name="arrow-left" label="Back" onPress={() => undoStep() || onBack?.()} color={M.onSurface} />
             <Text style={[T.titleLarge, { flex: 1 }]} numberOfLines={1} accessibilityRole="header">{title}</Text>
             {right}
         </View>

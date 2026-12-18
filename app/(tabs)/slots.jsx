@@ -6,6 +6,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { backupLabel, Button, Card, Chip, EmptyState, IconButton, InfoLine, M, onLeave, RADIUS, ScreenHeader, SectionTitle, T, useMonth } from '../../components/ui';
+import { useBackState } from '../../components/BackButton';
 import { fmtTime } from '../../components/VisitCard';
 
 const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -20,7 +21,7 @@ const DAY = {
 
 // Month like the Attendance calendar: arrows change the month, each day is a square filled blue (assigned visit),
 // green (completed) or yellow (leave); the chosen day has a thick blue border, today a thin one.
-function Calendar({ month, setMonth, sel, setSel, visits, leaves, today }) {
+function Calendar({ month, setMonth, sel, setSel, goToday, visits, leaves, today }) {
     const first = dayjs(`${month}-01`);
     const lead = first.day(); // Sunday first, like Attendance
     const cells = [...Array(lead).fill(null), ...Array.from({ length: first.daysInMonth() }, (_, i) => first.add(i, 'day').format('YYYY-MM-DD'))];
@@ -32,7 +33,7 @@ function Calendar({ month, setMonth, sel, setSel, visits, leaves, today }) {
         <Card pad={12}>
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 8, marginBottom: 4 }}>
                 <Text style={[T.titleMedium, { flex: 1 }]}>{first.format('MMMM YYYY')}</Text>
-                {!today.startsWith(month) && <Button kind="text" small title="Today" onPress={() => { setMonth(today.slice(0, 7)); setSel(today); }} />}
+                {!today.startsWith(month) && <Button kind="text" small title="Today" onPress={() => goToday(today)} />}
                 <IconButton name="chevron-left" label="Previous month" onPress={() => go(-1)} />
                 <IconButton name="chevron-right" label="Next month" onPress={() => go(1)} />
             </View>
@@ -114,13 +115,17 @@ function DayCard({ v, today }) {
 export default function Schedule() {
     const params = useLocalSearchParams(); // date=YYYY-MM-DD when opened from Home or Attendance
     const isDay = (d) => /^\d{4}-\d\d-\d\d$/.test(d ?? '');
-    const [month, setMonth] = useState(isDay(params.date) ? params.date.slice(0, 7) : dayjs().format('YYYY-MM'));
-    const [sel, setSel] = useState(isDay(params.date) ? params.date : null);
+    // The month and the tapped day; Back shows the ones before. Today = one change of both.
+    const [view, setView, setViewQuiet] = useBackState({ month: isDay(params.date) ? params.date.slice(0, 7) : dayjs().format('YYYY-MM'), sel: isDay(params.date) ? params.date : null });
+    const { month, sel } = view;
+    const setMonth = (m) => setView((v) => ({ ...v, month: m }));
+    const setSel = (d) => setView((v) => ({ ...v, sel: d }));
+    const goToday = (d) => setView({ month: d.slice(0, 7), sel: d });
     // Opened again with another date (the tab stays mounted): show that day. Set during render, React's way to follow a prop.
     const [shownDate, setShownDate] = useState(params.date);
     if (params.date !== shownDate) {
         setShownDate(params.date);
-        if (isDay(params.date)) { setMonth(params.date.slice(0, 7)); setSel(params.date); }
+        if (isDay(params.date)) setViewQuiet({ month: params.date.slice(0, 7), sel: params.date });
     }
     const { data, error, load } = useMonth(month);
     const [refreshing, setRefreshing] = useState(false);
@@ -138,7 +143,7 @@ export default function Schedule() {
             <ScreenHeader title="Schedule" back />
             <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 140, rowGap: 20 }} showsVerticalScrollIndicator={false}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={M.primary} colors={[M.primary]} />}>
-                <Calendar month={month} setMonth={setMonth} sel={day} setSel={setSel} visits={visits} leaves={data?.leaves} today={today} />
+                <Calendar month={month} setMonth={setMonth} sel={day} setSel={setSel} goToday={goToday} visits={visits} leaves={data?.leaves} today={today} />
                 {!data && !error && <ActivityIndicator size="large" color={M.primary} />}
                 {!data && !!error && (
                     <EmptyState icon="offline" tone="error" title="Couldn't load your schedule" text={error}
