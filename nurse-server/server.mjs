@@ -55,6 +55,9 @@ import { adminOnly, signedIn, rightLogin, sessionCookie, signOutCookie, passOk, 
 
 const PORT = Number(process.env.PORT || 5180);
 const FAVICON = readFileSync(new URL('./favicon.png', import.meta.url));
+// The policies the app shows (constants/policies.js is the one source); loaded as a module from its text, since the
+// app folder is not marked "type": "module".
+const POLICIES = await import('data:text/javascript,' + encodeURIComponent(readFileSync(new URL('../constants/policies.js', import.meta.url), 'utf8')));
 const NURSE_BACKEND = (process.env.NURSE_BACKEND_URL || 'https://prod.cradlewell.com').replace(/\/$/, '');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -465,6 +468,13 @@ const server = createServer(async (req, res) => {
   if (req.method === 'GET' && (url.pathname === '/favicon.png' || url.pathname === '/favicon.ico')) {
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
     return res.end(FAVICON);
+  }
+  // The app's Privacy Policy and Terms as public pages (Google Play needs a link to the policy).
+  if (req.method === 'GET' && (url.pathname === '/privacy' || url.pathname === '/terms')) {
+    const privacy = url.pathname === '/privacy';
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    return res.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${privacy ? 'Privacy Policy' : 'Terms & Conditions'} · Cradlewell Nurse</title><link rel="icon" type="image/png" href="/favicon.png">
+<body style="margin:0;font-family:system-ui,sans-serif;background:#F8FAFD;color:#1A2230;line-height:1.55"><main style="max-width:760px;margin:0 auto;padding:32px 20px 48px">${privacy ? POLICIES.PRIVACY_POLICY : POLICIES.TERMS}</main></body></html>`);
   }
   // Start page: shows the server is running and links to the leave page.
   if (req.method === 'GET' && url.pathname === '/') {

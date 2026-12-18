@@ -31,7 +31,6 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.cradlewell.nurse",
-      "versionCode": 1,
       "googleServicesFile": "./google-services.json"
     },
     "web": {
