@@ -27,6 +27,7 @@ const dayName = (d, today) => (d === today ? 'Today' : d === dayjs(today).subtra
 const settled = (b) => b.status === 'approved' || b.status === 'paid';
 // The amount to count for a bill: what admin approved, else what was read from it.
 const amountOf = (b) => (settled(b) ? b.amount : b.readAmount ?? 0);
+const WEEK_BG = '#4B96E0', WEEK_SOFT = '#EEF5FD'; // the weekly card: the brand blue #378ADD, a little lighter; its labels
 
 // What the bill shows under its photo: [text, colour].
 function billLine(b) {
@@ -126,9 +127,9 @@ function BillTile({ n, bill, local, open, busy, onPick, onRemove }) {
 // The box to add one more bill photo.
 const AddTile = ({ busy, onPick, left }) => (
     <Pressable onPress={onPick} disabled={busy} accessibilityRole="button" accessibilityLabel={`Add a bill photo, ${left} more allowed today`}
-        style={{ width: '48%', flexGrow: 1, minHeight: 166, borderRadius: RADIUS.inner, borderWidth: 1.5, borderStyle: 'dashed', borderColor: M.primary,
+        style={{ width: '48%', flexGrow: 1, minHeight: 100, borderRadius: RADIUS.inner, borderWidth: 1.5, borderStyle: 'dashed', borderColor: M.primary,
             backgroundColor: M.surfaceLowest, alignItems: 'center', justifyContent: 'center', rowGap: 6, padding: 8 }}>
-        {busy ? <ActivityIndicator color={M.primary} /> : <Icon name="camera-alt" size={28} color={M.primary} />}
+        {busy ? <ActivityIndicator color={M.primary} /> : <Icon name="camera-alt" size={24} color={M.primary} />}
         <Text style={[T.labelLarge, { color: M.primary }]}>{busy ? 'Reading the bill…' : 'Add bill'}</Text>
     </Pressable>
 );
@@ -309,8 +310,6 @@ export default function Travel() {
         if (list.some((b) => b.status === 'draft')) return M.warning;
         return M.success;
     };
-    const dayState = !uploaded.length ? ['Nothing uploaded', 'grey'] : drafts.length ? ['Not submitted', 'amber']
-        : uploaded.some((b) => b.status === 'returned') ? ['Sent back', 'red'] : uploaded.every(settled) ? ['Approved', 'green'] : ['Submitted', 'violet'];
 
     return (
         <>
@@ -326,13 +325,22 @@ export default function Travel() {
                 {data && (
                     <>
                         {/* This week's total */}
-                        <Card gap={6}>
-                            <Text style={[T.labelLarge, { color: M.onSurfaceVariant }]}>This week · {dayjs(weekDays[0]).format('D MMM')} – {dayjs(weekDays[6]).format('D MMM')}</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'baseline', columnGap: 8 }}>
-                                <Text style={[T.headlineMedium, T.number]}>{rs(weekTotal)}</Text>
-                                <Text style={[T.bodyMedium, { color: M.onSurfaceVariant }]}>total</Text>
+                        <View style={{ backgroundColor: WEEK_BG, borderRadius: 20, padding: 20, rowGap: 16 }}
+                            accessible accessibilityLabel={`Weekly travel allowance ${rs(weekTotal)}. Approved ${rs(weekApproved)}. Pending review ${rs(weekChecking)}.`}>
+                            <View style={{ rowGap: 2 }}>
+                                <Text style={[T.bodyMedium, { color: WEEK_SOFT }]}>Weekly travel allowance</Text>
+                                <Text style={[T.labelMedium, { color: WEEK_SOFT }]}>{dayjs(weekDays[0]).format('D MMM')} – {dayjs(weekDays[6]).format('D MMM')}</Text>
                             </View>
-                        </Card>
+                            <Text style={[T.number, { color: '#fff', fontFamily: 'jakartaBold', fontSize: 34, lineHeight: 40 }]}>{rs(weekTotal)}</Text>
+                            <View style={{ flexDirection: 'row', columnGap: 16 }}>
+                                {[['Approved', weekApproved], ['Pending review', weekChecking]].map(([label, value]) => (
+                                    <View key={label} style={{ flex: 1, rowGap: 4 }}>
+                                        <Text style={[T.bodyMedium, { color: WEEK_SOFT }]}>{label}</Text>
+                                        <Text style={[T.number, { color: '#fff', fontFamily: 'jakartaBold', fontSize: 20, lineHeight: 26 }]}>{rs(value)}</Text>
+                                    </View>
+                                ))}
+                            </View>
+                        </View>
 
                         {/* Bills sent back: upload them again first */}
                         {returned.map((b) => (
@@ -400,8 +408,8 @@ export default function Travel() {
                                 </Card>
                             )}
                             <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12 }}>
-                                <Text style={[T.headlineSmall, { flex: 1, color: M.onPrimaryContainer }]}>{dayjs(shown).format('dddd, D MMMM YYYY')}</Text>
-                                <Chip label={dayState[0]} tone={dayState[1]} />
+                                <Text style={[T.headlineSmall, { flex: 1, color: M.onPrimaryContainer }]}>{dayjs(shown).format('ddd, D MMM')}</Text>
+                                <Text style={[T.titleMedium, T.number, { color: M.onPrimaryContainer }]}>Total: {rs(dayTotal)}</Text>
                             </View>
 
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
