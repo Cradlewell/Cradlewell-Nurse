@@ -23,7 +23,7 @@ function status(v) {
     return ['Scheduled', 'violet', 'clock'];
 }
 
-export default function TodayVisit({ visit: v, now, nurseName, onChanged }) {
+export default function TodayVisit({ visit: v, now, onChanged }) {
     const { open, modal, checkIn } = usePinCheck(v, onChanged);
     const [label, tone, chipIcon] = status(v);
     const night = v.end <= v.start;
@@ -59,7 +59,7 @@ export default function TodayVisit({ visit: v, now, nurseName, onChanged }) {
                 {v.step !== 'done' && !v.blockedBy && <Button title={checkIn ? 'Check in' : 'Check out'} icon={checkIn ? 'log-in' : 'log-out'} onPress={press} />}
                 {mapOpen && !!(v.lat != null || v.address) && (
                     <Button kind="outline" icon="navigate" title="Client location" accessibilityLabel={`Show the way to ${v.family}'s home on the map`}
-                        onPress={() => router.push({ pathname: '/visit-map', params: { bookingId: String(v.bookingId), date: v.date, nurse: nurseName ?? '', family: v.family, address: v.address ?? '', lat: v.lat ?? '', lng: v.lng ?? '' } })} />
+                        onPress={() => router.push({ pathname: '/visit-map', params: { bookingId: String(v.bookingId), date: v.date, family: v.family, address: v.address ?? '', lat: v.lat ?? '', lng: v.lng ?? '' } })} />
                 )}
             </View>
             {modal}

@@ -263,7 +263,7 @@ export default function VisitMapScreen() {
             <Stack.Screen options={{ header: () => <BackHeader title={p.family ? `Way to ${p.family}` : 'Client location'} onBack={() => router.back()} /> }} />
             {/* The app's one map (components/MapHost.jsx), laid over the space above the card; the card sits below it. */}
             <View style={{ flex: 1, backgroundColor: M.surface }}>
-                <SharedMap me={shown} heading={heading} name={String(p.nurse ?? '')} home={home} address={p.address ? shortAddress(String(p.address)) : ''}
+                <SharedMap me={shown} heading={heading} home={home} address={p.address ? shortAddress(String(p.address)) : ''}
                     path={left ?? route?.path} oldPath={route?.path} off={seeking} label={label} />
                 <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>{card}</View>
             </View>

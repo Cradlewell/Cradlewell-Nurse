@@ -1,5 +1,5 @@
 // The Google map inside the app for a visit, styled like the family's "Track nurse" map in the Cradlewell app (a
-// ride-hailing look): her marker, a 3D crawling baby (assets/images/baby-crawl.png, the family app's own), with her name,
+// ride-hailing look): her marker, the family app's 3D crawling baby in pieces (BabyParts.js) that crawls while she moves,
 // sliding to each new position, a blue bubble over it ("8 mins away"), the family's home with its address, the road route
 // as a blue line, and a round
 // button that fits her, the home and the route left on screen again.
@@ -7,14 +7,14 @@
 // updates move the markers and lines only. Nothing here asks Google for
 // anything (native Google map loads are free); the route comes in from the screen (visit-map.jsx).
 import { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, Text, View } from 'react-native';
 import MapView, { AnimatedRegion, Marker, MarkerAnimated, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { Icon } from './Icon';
 import { M } from './ui';
+import { useMoving } from '../utils/moving';
+import { BABY_H, BABY_W, BOB, BODY, CRAWL_MS, GAIT, LIMBS } from './BabyParts';
 
-const INK = '#292D40'; // her name
 const BLUE = '#1F7AEC'; // the route, the bubbles and the home pin (as in the family app)
-const BABY = require('../assets/images/baby-crawl.png');
 const GREEN = '#2F9E5B';
 const MAX_ZOOM = 17;
 const shadow = { elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } };
@@ -51,11 +51,38 @@ function useRedraw(key) {
     return on;
 }
 
-// Her marker: the crawling baby, 60 x 48, facing the way she goes (the picture faces right; turned round going west).
-// No fade-in, and onLoad tells the marker to redraw: Android draws a marker as a picture once, so a baby still loading
-// (or fading in) when that picture is taken would never show.
-function Baby({ west, onLoad }) {
-    return <Image source={BABY} fadeDuration={0} onLoad={onLoad} style={{ width: 60, height: 48, transform: [{ scaleX: west ? -1 : 1 }] }} resizeMode="contain" />;
+// Her marker: the crawling baby, 60 x 48. The picture faces left; going east it is turned round.
+// While she moves its hands and legs crawl (BabyParts.js) and the body bobs; standing still it lies still.
+// No fade-in, and onLoad (once every piece has loaded) tells the marker to redraw: Android draws a marker as a picture,
+// so a piece still loading when that picture is taken would never show.
+const K = 60 / BABY_W; // picture pixels to screen
+function Baby({ east, moving, onLoad }) {
+    const [step] = useState(() => new Animated.Value(0));
+    const loads = useRef(0);
+    useEffect(() => {
+        if (!moving) { step.stopAnimation(); step.setValue(0); return undefined; }
+        const loop = Animated.loop(Animated.timing(step, { toValue: 1, duration: CRAWL_MS, easing: Easing.linear, useNativeDriver: true }));
+        loop.start();
+        return () => loop.stop();
+    }, [moving, step]);
+    const loaded = () => { loads.current += 1; if (loads.current === LIMBS.length + 1) onLoad(); };
+    const bob = step.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, -BOB * K, 0, -BOB * K, 0] });
+    const piece = (key, src, l, t, w, h, extra) => (
+        <Animated.Image key={key} source={src} fadeDuration={0} onLoad={loaded}
+            style={{ position: 'absolute', left: l * K, top: t * K, width: w * K, height: h * K, ...extra }} />
+    );
+    return (
+        <Animated.View style={{ width: BABY_W * K, height: BABY_H * K, transform: [{ translateY: bob }, { scaleX: east ? -1 : 1 }] }}>
+            {piece('body', BODY, 0, 0, BABY_W, BABY_H)}
+            {LIMBS.map((p) => {
+                const g = GAIT[p.gait], at = g.map((x) => x[0]);
+                const rotate = step.interpolate({ inputRange: at, outputRange: g.map((x) => `${x[1]}deg`) });
+                const lift = step.interpolate({ inputRange: at, outputRange: g.map((x) => x[2] * K) });
+                return piece(p.key, p.src, p.left, p.top, p.width, p.height,
+                    { transformOrigin: [p.pivot[0] * K, p.pivot[1] * K, 0], transform: [{ translateY: lift }, { rotate }] });
+            })}
+        </Animated.View>
+    );
 }
 
 // A dark tag with a small point under it.
@@ -71,42 +98,37 @@ function Tag({ children, maxWidth = 260 }) {
 }
 const tagText = { color: '#FFFFFF', fontSize: 12, fontWeight: '600', lineHeight: 16 };
 
-// Her person icon with the bubble over it and her name under it. Mounted once she has a position; it then slides to each
-// new one (about a second). The bubble above and the name below take the same height, so the icon stays in the marker's
+// Her person icon with the bubble over it. Mounted once she has a position; it then slides to each
+// new one (about a second). A space as tall as the bubble goes under it, so the icon stays in the marker's
 // middle and anchor 0.5 / 0.5 puts it exactly on her position.
-function Rider({ me, name, label, heading = 0 }) {
-    const west = Math.sin((heading * Math.PI) / 180) < -0.2; // a little past due north or south keeps the last facing
+function Rider({ me, label, heading = 0 }) {
+    const east = Math.sin((heading * Math.PI) / 180) > 0.2; // going east: turned round to face her way
     const [pos] = useState(() => new AnimatedRegion({ latitude: me.lat, longitude: me.lng, latitudeDelta: 0, longitudeDelta: 0 }));
     useEffect(() => {
         pos.stopAnimation();
         pos.timing({ latitude: me.lat, longitude: me.lng, latitudeDelta: 0, longitudeDelta: 0, duration: 1000, useNativeDriver: false }).start();
     }, [pos, me.lat, me.lng]);
-    const [loaded, setLoaded] = useState(false); // the baby picture has loaded: draw the marker again with it
-    const redraw = useRedraw(`${label}|${west}|${name}|${loaded}`);
+    const [loaded, setLoaded] = useState(false); // the baby pictures have loaded: draw the marker again with them
+    const redraw = useRedraw(`${label}|${east}|${loaded}`);
+    const moving = useMoving(me); // crawling: the marker is redrawn every frame only while she moves
     return (
-        <MarkerAnimated coordinate={pos} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={redraw}>
+        <MarkerAnimated coordinate={pos} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={redraw || moving}>
             <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
                 <View style={{ height: BUBBLE_H, justifyContent: 'flex-start' }}>
                     {!!label && <Tag><Text style={tagText} numberOfLines={1}>{label}</Text></Tag>}
                 </View>
-                <Baby west={west} onLoad={() => setLoaded(true)} />
-                <View style={{ height: BUBBLE_H, justifyContent: 'flex-start', paddingTop: 4 }}>
-                    {!!name && (
-                        <View style={[{ backgroundColor: '#FFFFFF', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, maxWidth: 160 }, shadow]}>
-                            <Text style={{ color: INK, fontSize: 12, fontWeight: '700', lineHeight: 16 }} numberOfLines={1}>{name}</Text>
-                        </View>
-                    )}
-                </View>
+                <Baby east={east} moving={moving} onLoad={() => setLoaded(true)} />
+                <View style={{ height: BUBBLE_H }} />{/* as tall as the bubble, so the icon stays in the marker's middle */}
             </View>
         </MarkerAnimated>
     );
 }
 
-// me: { lat, lng } (where her marker is drawn); name: her name under it; home: { lat, lng }; address: one short line;
+// me: { lat, lng } (where her marker is drawn); home: { lat, lng }; address: one short line;
 // path: the route left, [{ latitude, longitude }]; oldPath: the last route, drawn faded while she is off it;
 // label: the bubble's text; off: she is off the route; bottom: how much of the map the card covers (pixels);
 // opened: goes up each time the map screen opens (MapHost), so the map follows her and fits the visit again.
-export default function VisitMap({ me, heading, name, home, address, path, oldPath, label, off, bottom = 0, opened = 0 }) {
+export default function VisitMap({ me, heading, home, address, path, oldPath, label, off, bottom = 0, opened = 0 }) {
     const map = useRef(null);
     const follow = useRef(true); // fit her, the home and the route on every update, until she moves the map by hand
     const fit = () => {
@@ -161,7 +183,7 @@ export default function VisitMap({ me, heading, name, home, address, path, oldPa
                     </Marker>
                 )}
 
-                {me && <Rider me={me} name={name} label={label} heading={heading} />}
+                {me && <Rider me={me} label={label} heading={heading} />}
             </MapView>
 
             <Pressable onPress={recenter} accessibilityRole="button" accessibilityLabel="Show you, the home and the route again"

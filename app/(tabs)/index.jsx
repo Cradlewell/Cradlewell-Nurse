@@ -112,7 +112,7 @@ export default function Home() {
               <Button kind="outline" title="View schedules" onPress={() => router.navigate('/slots')} style={{ alignSelf: 'stretch', marginTop: 14 }} />
             </Card>
           )}
-          {today.map((v) => <TodayVisit key={`${v.bookingId}|${v.date}`} visit={v} now={now} nurseName={name} onChanged={load} />)}
+          {today.map((v) => <TodayVisit key={`${v.bookingId}|${v.date}`} visit={v} now={now} onChanged={load} />)}
         </View>
 
         {/* Next visit */}
