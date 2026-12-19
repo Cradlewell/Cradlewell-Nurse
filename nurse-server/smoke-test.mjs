@@ -102,6 +102,17 @@ try {
   assert.equal(day.visits.find((x) => x.bookingId === s.booking_id)?.state, 'overdue'); ok('the day\'s schedule shows it as not checked out');
   const out = await call('/app/nurse/check', { method: 'POST', token, body: { ...body, step: 'check-out', pin: visitPin(s.booking_id, s.date, 'check-out') } });
   assert.equal(out.ok, true); ok('the family\'s check-out PIN checks her out');
+  // Errors from the live app: sent with or without a sign-in, listed for the admin with the nurse when signed in.
+  const appError = (message, t) => call('/app/nurse/error', { method: 'POST', token: t,
+    body: { errors: [{ kind: 'crash', message, stack: 'at Home', screen: '/home', at: '2030-01-15T17:41:00Z', version: '1.0.0', device: 'android 34' }] } });
+  assert.equal((await appError('SMOKE-TEST error signed in', token)).ok, true);
+  assert.equal((await appError('SMOKE-TEST error signed out')).ok, true); ok('the app sends its errors, signed in or not');
+  assert.equal((await call('/app/nurse/error', { method: 'POST', body: {} })).status, 400); ok('an empty error report is refused');
+  assert.equal((await fetch(`${base}/admin/app-errors`)).status, 401); ok('app errors are for the admin only');
+  const listed = (await (await fetch(`${base}/admin/app-errors`, { headers: { Authorization: adminAuth } })).json()).errors;
+  const mine = listed.find((x) => x.message === 'SMOKE-TEST error signed in'), anon = listed.find((x) => x.message === 'SMOKE-TEST error signed out');
+  assert.ok(mine && mine.nurseId === s.nurse_id && mine.kind === 'crash' && mine.screen === '/home' && mine.version === '1.0.0');
+  assert.ok(anon && anon.nurseId === null); ok('the admin sees each error, with the nurse when she was signed in');
   assert.equal((await call('/app/nurse/device/forget', { method: 'POST', token, body: { pushToken: phone } })).ok, true);
   const [[left]] = await db().query('SELECT COUNT(*) AS n FROM nurse_devices WHERE token = ?', [phone]);
   assert.equal(left.n, 0); ok('signing out removes her phone from notifications');
@@ -114,5 +125,6 @@ try {
   await db().query('DELETE FROM nurse_pin_tries WHERE booking_id = ?', [s.booking_id]).catch(() => {});
   await db().query('UPDATE professionals SET phone = ? WHERE id = ?', [p.phone, p.id]);
   await db().query('DELETE FROM nurse_devices WHERE token = ?', ['ExponentPushToken[smoke-test]']);
+  await db().query("DELETE FROM nurse_app_errors WHERE message LIKE 'SMOKE-TEST%'").catch(() => {});
   server.kill(); fake.close(); await db().end();
 }

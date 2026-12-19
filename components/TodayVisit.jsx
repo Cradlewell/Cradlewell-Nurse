@@ -8,8 +8,8 @@ import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { Icon } from './Icon';
-import { backupLabel, Button, Card, Chip, InfoLine, M, RADIUS, shortAddress, T } from './ui';
-import { BlockedNote, fmtTime, usePinCheck } from './VisitCard';
+import { backupLabel, Button, Card, Chip, InfoLine, M, shortAddress, T } from './ui';
+import { BlockedNote, CheckTimes, fmtTime, usePinCheck } from './VisitCard';
 
 const MAP_BEFORE_MIN = 180; // the map button shows 3 hours before the shift starts
 
@@ -51,17 +51,7 @@ export default function TodayVisit({ visit: v, now, nurseName, onChanged }) {
             </View>
 
             {!!v.checkedInAt && (
-                <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: M.surfaceLow, borderRadius: RADIUS.inner }}>
-                    {[['Check-in', v.checkedInAt, 'log-in'], ['Check-out', v.checkedOutAt, 'log-out']].map(([k, t, ic]) => (
-                        <View key={k} style={{ flex: 1, rowGap: 4 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 6 }}>
-                                <Icon name={ic} size={14} color={M.onSurfaceVariant} />
-                                <Text style={[T.labelMedium, { color: M.onSurfaceVariant }]}>{k}</Text>
-                            </View>
-                            <Text style={[T.titleMedium, T.number]}>{t ? fmtTime(t) : '—'}</Text>
-                        </View>
-                    ))}
-                </View>
+                <CheckTimes v={v} />
             )}
 
             <View style={{ rowGap: 8 }}>

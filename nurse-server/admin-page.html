@@ -120,6 +120,8 @@
 
   .empty { color: var(--muted); padding: 18px 0 8px; }
   .empty.big { text-align: center; padding: 36px 12px; }
+  .er-kind { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 99px; padding: 1px 8px; margin-right: 6px; background: #FDE7E7; color: #A3242A; }
+  pre.stack { white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 240px; overflow: auto; margin: 6px 0 0; color: var(--muted); }
 
   .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .btn { min-height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-weight: 600; cursor: pointer;
@@ -361,6 +363,7 @@
   <symbol id="i-leave" viewBox="0 0 24 24"><path d="M20.5 12V7.5A2.5 2.5 0 0 0 18 5H6a2.5 2.5 0 0 0-2.5 2.5V18A2.5 2.5 0 0 0 6 20.5h6M3.5 10h17M8 3v4M16 3v4"/><circle cx="17.5" cy="17.5" r="3.5"/><path d="M17.5 16v1.6l1 .9"/></symbol>
   <symbol id="i-edits" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5 1.3 0 2.5.3 3.5.9"/><path d="M18.6 12.9l2 2-5.1 5.1H13.5v-2z"/></symbol>
   <symbol id="i-travel" viewBox="0 0 24 24"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="M9 7.5h6M9 11h6M9 14.5h3.5"/></symbol>
+  <symbol id="i-errors" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h3.5A2 2 0 0 1 19.5 6.5v11a2 2 0 0 1-2 2H14M10 16.5 14.5 12 10 7.5M14.5 12H4"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
@@ -486,6 +489,13 @@
       </div>
     </section>
 
+    <section id="errors" class="list-page" hidden>
+      <div class="head"><div><h1>App errors</h1><p class="sub">Crashes and errors from nurses' phones, newest first. Kept for 30 days.</p></div></div>
+      <div class="card"><div class="scroll"><table>
+        <thead><tr><th>When</th><th>Nurse</th><th>What happened</th><th>Screen</th><th>App</th></tr></thead>
+        <tbody id="er-rows"></tbody></table></div><nav class="pages" id="er-pages" aria-label="Pages"></nav></div>
+    </section>
+
   </main>
 </div>
 
@@ -539,7 +549,7 @@ const $ = (id) => document.getElementById(id);
 if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
 const PAGES = [
   ['overview', 'Overview'], ['nurses', 'Nurses'], ['schedules', 'Schedules'], ['attendance', 'Attendance'],
-  ['leave', 'Leave requests'], ['edits', 'Profile edits'], ['travel', 'Travel bills'],
+  ['leave', 'Leave requests'], ['edits', 'Profile edits'], ['travel', 'Travel bills'], ['errors', 'App errors'],
 ];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const MONTH = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -594,7 +604,7 @@ const attLabel = (x, status = x.status) => status === 'none' && x.app === 'appro
 const TYPE = { personal: 'Personal leave', sick: 'Sick leave', emergency: 'Emergency leave' };
 
 // --- menu -------------------------------------------------------------------------------------------------------------
-const counts = { nurses: 0, leave: 0, edits: 0, travel: 0 };
+const counts = { nurses: 0, leave: 0, edits: 0, travel: 0, errors: 0 };
 function menu() {
   const page = current();
   for (const box of [$('side'), $('top')]) {
@@ -1326,6 +1336,30 @@ async function loadToday() {
     dayBars();
   } catch (e) { error(e.message); }
 }
+// App errors: what went wrong on nurses' phones. The badge counts the last 24 hours.
+const ER_KIND = { crash: 'App closed', error: 'Error', screen: "Screen didn't load" };
+let erData = null;
+async function loadErrors() {
+  try {
+    erData = (await api('/api/admin/app-errors')).errors;
+    const dayAgo = Date.now() - 864e5;
+    counts.errors = erData.filter((x) => Date.parse(x.at.replace(' ', 'T')) > dayAgo).length; menu();
+    renderErrors();
+  } catch (e) { error(e.message); }
+}
+function renderErrors() {
+  if (!erData) return;
+  if (!erData.length) { const tr = el('tr'); const td = el('td', 'empty big', 'No errors from the app. All good.'); td.colSpan = 5; tr.append(td); $('er-rows').replaceChildren(tr); paged('er', [], renderErrors); return; }
+  $('er-rows').replaceChildren(...paged('er', erData, renderErrors).map((x) => {
+    const tr = el('tr');
+    const what = el('td'); what.append(el('span', 'er-kind', ER_KIND[x.kind] ?? 'Error'), el('b', null, x.message));
+    if (x.stack) { const d = el('details'); d.append(el('summary', null, 'Details'), el('pre', 'stack', x.stack)); what.append(d); }
+    const who = el('td'); who.append(el('b', null, x.name || (x.nurseId ? x.nurseId : 'Not signed in')));
+    const app = el('td'); app.append(el('div', null, x.version ? 'Version ' + x.version : '')); app.append(el('small', null, x.device));
+    tr.append(el('td', null, when(x.at)), who, what, el('td', null, x.screen || ''), app);
+    return tr;
+  }));
+}
 function show() {
   const page = current();
   // Inside the main admin: tell it which page shows, so its sidebar marks the same one (only the page name is sent).
@@ -1337,6 +1371,7 @@ function show() {
   if (page === 'leave') loadLeave();
   if (page === 'edits') loadEdits();
   if (page === 'travel') loadTravel();
+  if (page === 'errors') loadErrors();
   if (page === 'schedules' && day && day !== today?.date) loadDay();
   if (page === 'attendance') loadMonth();
   if (page === 'schedules' && scView === 'month') loadScMonth();
@@ -1348,5 +1383,6 @@ $('ed-search').oninput = () => { pageNo.ed = 1; renderEdits(); };
 menu();
 loadToday().then(show);
 api('/api/admin/travel').then((d) => { counts.travel = d.waiting + d.openRequests; menu(); }).catch(() => {});
-setInterval(() => { loadToday(); const p = current(); if (p === 'leave') loadLeave(); if (p === 'edits') loadEdits(); if (p === 'travel') loadTravel(); if (p === 'attendance') loadMonth(); if (p === 'schedules' && scView === 'month') loadScMonth(); }, 30000);
+if (current() !== 'errors') loadErrors(); // for the menu's count
+setInterval(() => { loadToday(); const p = current(); if (p === 'leave') loadLeave(); if (p === 'edits') loadEdits(); if (p === 'travel') loadTravel(); if (p === 'errors') loadErrors(); if (p === 'attendance') loadMonth(); if (p === 'schedules' && scView === 'month') loadScMonth(); }, 30000);
 </script></body></html>

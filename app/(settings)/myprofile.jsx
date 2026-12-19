@@ -4,54 +4,19 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useFormik } from 'formik';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Dropdown } from 'react-native-element-dropdown';
 import Toast from 'react-native-toast-message';
 import DateTimePicker from "react-native-ui-datepicker";
 import { Icon } from '../../components/Icon';
 import LoadingModal from '../../components/modals/loading';
-import { BackHeader, Button, Card, IconButton, IconTile, M, RADIUS, T, useAppWidth, useDialog } from '../../components/ui';
+import { BackHeader, Button, Card, FIELD_LABEL, IconButton, IconTile, inputBox, M, RADIUS, T, TextField, useAppWidth, useDialog } from '../../components/ui';
 import { useBackClose } from '../../components/BackButton';
 import { profileValidationSchema } from '../../constants/validation';
 import { useAuth } from '../../context/authcontext';
 import { AxiosServices } from '../../services/api';
 import { changeDocuments, getProfileChange, sendProfileChange } from '../../services/cradlewell';
 import { applyApprovedChange, base64Of, formFile, MAX_DOCS, pickDocuments, PROFILE_FIELDS } from '../../services/profilechange';
-
-// Material outlined text field: label above, 56 high, 1px outline (2px primary when focused), error text under it.
-const LABEL = [T.labelLarge, { color: M.onSurface }];
-const inputBox = (focused, error) => ({
-    minHeight: 56, borderRadius: RADIUS.inner, backgroundColor: M.surfaceLowest,
-    borderWidth: focused || error ? 2 : 1, borderColor: error ? M.error : focused ? M.primary : M.outline,
-});
-function Field({ label, error, helper, prefix, editable = true, multiline, style, ...input }) {
-    const [focused, setFocused] = useState(false);
-    return (
-        <View style={[{ rowGap: 8 }, style]}>
-            <Text style={LABEL}>{label}</Text>
-            <View style={[inputBox(focused, !!error), { flexDirection: 'row', alignItems: multiline ? 'flex-start' : 'center' }, !editable && { backgroundColor: M.surfaceLow, borderColor: M.outlineVariant }]}>
-                {!!prefix && (
-                    <View style={{ paddingHorizontal: 14, alignSelf: 'stretch', justifyContent: 'center', borderRightWidth: 1, borderRightColor: M.outlineVariant }}>
-                        <Text style={[T.bodyLarge, { color: editable ? M.onSurface : M.onSurfaceVariant }]}>{prefix}</Text>
-                    </View>
-                )}
-                <TextInput
-                    {...input}
-                    editable={editable}
-                    multiline={multiline}
-                    textAlignVertical={multiline ? 'top' : 'center'}
-                    accessibilityLabel={label}
-                    placeholderTextColor={M.onSurfaceVariant}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
-                    style={[T.bodyLarge, { flex: 1, paddingHorizontal: 16, paddingVertical: multiline ? 14 : 0, minHeight: multiline ? 112 : 52, color: editable ? M.onSurface : M.onSurfaceVariant }]}
-                />
-            </View>
-            {!!helper && !error && <Text style={T.bodyMedium}>{helper}</Text>}
-            {!!error && <Text style={[T.bodyMedium, { color: M.error }]}>{error}</Text>}
-        </View>
-    );
-}
 
 // Her changes do not count until the care team approves them (nurse server, Profile edits). This card says where her
 // latest change is: waiting (with what she changed) or approved (being saved now). Not approved comes as a notification.
@@ -221,7 +186,7 @@ const MyProfile = () => {
             } catch (err) {
                 console.log(err);
                 const status = err?.response?.status;
-                Toast.show({ type: 'error', text1: err?.response?.data?.message || (status ? `Could not load or save the profile (error ${status})` : "Network Error") });
+                Toast.show({ type: 'error', text1: err?.response?.data?.message || (status ? `Could not load or save the profile (error ${status})` : err.message) });
             } finally {
                 setIsLoading(false);
             }
@@ -253,7 +218,7 @@ const MyProfile = () => {
             } catch (err) {
                 console.log(err);
                 const status = err?.response?.status;
-                Toast.show({ type: 'error', text1: err?.response?.data?.message || (status ? `Could not load or save the profile (error ${status})` : "Network Error") });
+                Toast.show({ type: 'error', text1: err?.response?.data?.message || (status ? `Could not load or save the profile (error ${status})` : err.message) });
             } finally {
                 setIsLoading(false);
             }
@@ -404,19 +369,19 @@ const MyProfile = () => {
                             <Text style={[T.bodyMedium, { color: M.onSurface }]}>Upload your image here *</Text>
                             {imageError && errText('Please select an image to upload')}
                         </View>
-                        <Field label="Full Name *" value={values.fullName} placeholder="Enter your name"
+                        <TextField label="Full Name *" value={values.fullName} placeholder="Enter your name"
                             onChangeText={(text) => setFieldValue('fullName', text)}
                             error={errors?.fullName && touched?.fullName ? errors.fullName : null} />
-                        <Field label="Mobile Number" prefix="+91" value={phoneNumber} editable={false} helper="Non-editable" />
-                        <Field label="Email ID *" value={values.email} placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none"
+                        <TextField label="Mobile Number" prefix="+91" value={phoneNumber} editable={false} helper="Non-editable" />
+                        <TextField label="Email ID *" value={values.email} placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none"
                             onChangeText={(text) => setFieldValue('email', text)}
                             error={errors?.email && touched?.email ? errors.email : null} />
-                        <Field label="Aadhaar Number *" value={values.aadharNumber} placeholder="12-digit number" editable={creating}
+                        <TextField label="Aadhaar Number *" value={values.aadharNumber} placeholder="12-digit number" editable={creating}
                             keyboardType="number-pad" maxLength={12} onChangeText={(text) => setFieldValue('aadharNumber', text.replace(/[^0-9]/g, ''))}
                             error={errors?.aadharNumber && touched?.aadharNumber ? errors.aadharNumber : null} />
                         <View style={{ flexDirection: 'row', columnGap: 16 }}>
                             <View style={{ flex: 1, rowGap: 8 }}>
-                                <Text style={LABEL}>Gender *</Text>
+                                <Text style={FIELD_LABEL}>Gender *</Text>
                                 <Dropdown
                                     data={genders}
                                     style={[inputBox(genderFocus, errors?.gender && touched?.gender), { paddingHorizontal: 16 }]}
@@ -440,7 +405,7 @@ const MyProfile = () => {
                                 {errors?.gender && touched?.gender && errText(errors.gender)}
                             </View>
                             <View style={{ flex: 1, rowGap: 8 }}>
-                                <Text style={LABEL}>Date of Birth *</Text>
+                                <Text style={FIELD_LABEL}>Date of Birth *</Text>
                                 <Pressable
                                     onPress={() => setOpen(!open)}
                                     accessibilityRole="button"
@@ -487,14 +452,14 @@ const MyProfile = () => {
                     </Card>
                     <Card pad={20} gap={16} style={{ marginTop: 16 }}>
                         <Text style={T.titleMedium}>Professional Information</Text>
-                        <Field label="Qualification *" value={values.qualification} placeholder="For example: GNM, B.Sc Nursing"
+                        <TextField label="Qualification *" value={values.qualification} placeholder="For example: GNM, B.Sc Nursing"
                             onChangeText={(text) => setFieldValue('qualification', text)}
                             error={errors?.qualification && touched?.qualification ? errors.qualification : null} />
                         <View style={{ flexDirection: 'row', columnGap: 16 }}>
-                            <Field label="Specialization *" value={values.specialization} placeholder="Newborn care" style={{ flex: 1 }}
+                            <TextField label="Specialization *" value={values.specialization} placeholder="Newborn care" style={{ flex: 1 }}
                                 onChangeText={(text) => setFieldValue('specialization', text)}
                                 error={errors?.specialization && touched?.specialization ? errors.specialization : null} />
-                            <Field label="Experience *" value={values.experience} placeholder="Years" maxLength={2} keyboardType='number-pad' style={{ flex: 1 }}
+                            <TextField label="Experience *" value={values.experience} placeholder="Years" maxLength={2} keyboardType='number-pad' style={{ flex: 1 }}
                                 onChangeText={(text) => {
                                     const sanitized = text.replace(/[^0-9]/g, '');
                                     setFieldValue('experience', sanitized)
@@ -502,12 +467,12 @@ const MyProfile = () => {
                                 }}
                                 error={errors?.experience && touched?.experience ? errors.experience : null} />
                         </View>
-                        <Field label="Address *" value={values.address} placeholder="House, street, area, city" multiline numberOfLines={4}
+                        <TextField label="Address *" value={values.address} placeholder="House, street, area, city" multiline numberOfLines={4}
                             onChangeText={(text) => setFieldValue('address', text)}
                             error={errors?.address && touched?.address ? errors.address : null} />
                         <View style={{ rowGap: 8 }}>
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                                <Text style={LABEL}>Documents *</Text>
+                                <Text style={FIELD_LABEL}>Documents *</Text>
                                 <Text style={[T.bodyMedium, T.number]}>{selectedDocs.length} of {MAX_DOCS}</Text>
                             </View>
                             <Pressable onPress={pickDocument} accessibilityRole="button" accessibilityLabel={selectedDocs.length ? 'Add more documents' : 'Upload documents'}

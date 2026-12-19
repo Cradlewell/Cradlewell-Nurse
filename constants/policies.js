@@ -1,7 +1,7 @@
 // The Terms & Conditions and the Privacy Policy shown in the app (Settings, and the sign-in screen's link), as HTML for
 // app/(settings)/otherinfo.jsx. Written from what this app and its servers actually do; keep them in step when that changes.
 // Company details as in the Cradlewell app (src/config.js there: COMPANY, SUPPORT).
-export const POLICY_UPDATED = '18 December 2026';
+const POLICY_UPDATED = '18 December 2026';
 
 const style = `<style>
 h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 28px 0 8px; } h3 { font-size: 16px; margin: 18px 0 6px; }

@@ -4,23 +4,19 @@
 //   Leave: she asks in the app (personal, sick or emergency, from - to, reason). The care team approves or rejects it on
 //   this server's page /admin. Approved leave is also added to the Cradlewell leaves table, so the dashboard plans cover.
 //   Approved leave can be cancelled there too: its days from today (before the attendance window closes) or tomorrow.
-import { db, devicesOf, inboxAdd, addDays, dow, diffDays, fmtTime, fmtDateRuns, fromMin, absMin, now as nowIndia } from './lib.mjs';
-import { push } from './visits.mjs';
+import { db, devicesOf, inboxAdd, addDays, dow, diffDays, fmtTime, fmtDateRuns, fromMin, absMin, now as nowIndia, fail, json, stamp, isDate } from './lib.mjs';
+import { push, tellNurse } from './visits.mjs';
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
-const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 const hhmm = (v, d) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v ?? '') ? v : d);
 export const OPENS = hhmm(process.env.ATTENDANCE_OPENS, '07:00');
 export const CLOSES = hhmm(process.env.ATTENDANCE_CLOSES, '09:00');
 // Nurses who have not marked attendance get one reminder this many minutes before the window closes.
 const closeMin = Number(CLOSES.slice(0, 2)) * 60 + Number(CLOSES.slice(3));
 export const REMIND_AT = fromMin(closeMin - Math.min(Number(process.env.ATTENDANCE_REMIND_BEFORE_MIN ?? 30), closeMin - (Number(OPENS.slice(0, 2)) * 60 + Number(OPENS.slice(3)))));
-export const LEAVE_TYPES = { personal: 'Personal', sick: 'Sick', emergency: 'Emergency' };
+const LEAVE_TYPES = { personal: 'Personal', sick: 'Sick', emergency: 'Emergency' };
 const MAX_LEAVE_DAYS = 30;
-const isDate = (d) => /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d ?? '') && addDays(d, 0) === d;
 const inRange = (ranges, d) => ranges.some((r) => d >= r.from && d <= r.to);
 // India time for the database ('YYYY-MM-DD HH:MM:00'), the same clock as everything else here (not MySQL's NOW()).
-const stamp = (now) => `${now.date} ${now.time}:00`;
 
 // Attendance counts from the first day she opens the app with attendance (that day if the window has not closed yet).
 async function startDate(nurseId, now) {
@@ -294,13 +290,7 @@ export async function finishApprovals(now = nowIndia()) {
 const stop = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
 // Kept in her Notifications list (opens the Leave tab) and sent to her phone.
-async function tell(nurseId, title, body, id) {
-  try { await inboxAdd([nurseId], { kind: 'leave', title, body }); } catch (e) { console.log('Leave notification not saved:', e.message); }
-  try {
-    const devices = await devicesOf([nurseId]);
-    if (devices.length) await push(devices.map((d) => ({ to: d.token, sound: 'default', channelId: 'default', priority: 'high', title, body, data: { kind: 'leave', id } })));
-  } catch (e) { console.log('Leave notification not sent:', e.message); }
-}
+const tell = (nurseId, title, body, id) => tellNurse(nurseId, { kind: 'leave', title, body, id });
 
 // { id, decision: 'approve' | 'reject', note }. Approved: added to the Cradlewell leaves table (days not already on leave
 // there) and any absent marks on those days are removed. The nurse gets a notification.

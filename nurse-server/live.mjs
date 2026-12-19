@@ -6,10 +6,9 @@
 //  - Chat: with any family she has (or had) a non-cancelled visit with. A family's message alerts her phone through
 //    the Cradlewell server (nurse_devices).
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { db, addDays, absMin, shiftEndAbs } from './lib.mjs';
+import { db, addDays, absMin, shiftEndAbs, fail, json } from './lib.mjs';
 import { decode } from './profile-edit.mjs';
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
 const START_SAVE_BEFORE_MIN = 120, TRACK_BEFORE_MIN = 60, TRACK_AFTER_END_MIN = 120, REACHED_M = 100;
 
 const trackOpen = (s, t) => {
@@ -17,7 +16,6 @@ const trackOpen = (s, t) => {
   return n >= absMin(s.date, s.start) - TRACK_BEFORE_MIN && n < shiftEndAbs(s.date, s.start, s.end) + TRACK_AFTER_END_MIN;
 };
 const startOpen = (s, t) => { const n = absMin(t.date, t.time), st = absMin(s.date, s.start); return n >= st - START_SAVE_BEFORE_MIN && n < st; };
-const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 export function metres(a, b) {
   const rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
@@ -29,7 +27,7 @@ async function openShifts(nurseId, t) {
   const [rows] = await db().query(`SELECT s.booking_id, s.date, s.start, s.end, s.customer_id, b.data
     FROM nurse_shifts s LEFT JOIN shift_checks c ON c.booking_id = s.booking_id AND c.date = s.date
     LEFT JOIN nurse_arrivals a ON a.booking_id = s.booking_id AND a.date = s.date LEFT JOIN bookings b ON b.id = s.booking_id
-    WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? AND c.checked_in_at IS NULL AND a.arrived_at IS NULL`, [nurseId, addDays(t.date, -1), t.date]);
+    WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? AND c.checked_in_at IS NULL AND a.arrived_at IS NULL AND (b.status IS NULL OR b.status <> 'cancelled')`, [nurseId, addDays(t.date, -1), t.date]);
   return rows.map((r) => {
     const a = json(r.data)?.address, lat = Number(a?.lat), lng = Number(a?.lng);
     return { ...r, home: a?.lat != null && Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null };
@@ -121,7 +119,7 @@ const cleanText = (v) => {
 async function ownMessage(nurseId, id) {
   const [[m]] = await db().query(`SELECT m.id, m.customer_id, m.sender, f.message_id IS NOT NULL AS has_file FROM chat_messages m
     LEFT JOIN chat_files f ON f.message_id = m.id WHERE m.id = ? AND m.nurse_id = ?`, [Number(id) || 0, nurseId]);
-  if (!m) throw fail(404, 'Message not found.');
+  if (!m || !await isPair(m.customer_id, nurseId)) throw fail(404, 'Message not found.');
   return m;
 }
 
@@ -154,16 +152,16 @@ export const chatDelivered = (nurseId) => db().query("UPDATE chat_messages SET d
   .catch((e) => console.log('Chat delivered mark failed:', e.message));
 
 export async function chatSend(nurseId, body) {
-  const text = cleanText(body?.text);
-  if (!await isPair(body?.customer, nurseId)) throw fail(404, 'This family has no visits with you.');
+  const text = cleanText(body?.text), customer = String(body?.customer ?? '');
+  if (!await isPair(customer, nurseId)) throw fail(404, 'This family has no visits with you.');
   const at = Date.now();
-  const [r] = await db().query("INSERT INTO chat_messages (customer_id, nurse_id, sender, body, at_ms) VALUES (?,?,'nurse',?,?)", [body.customer, nurseId, text, at]);
+  const [r] = await db().query("INSERT INTO chat_messages (customer_id, nurse_id, sender, body, at_ms) VALUES (?,?,'nurse',?,?)", [customer, nurseId, text, at]);
   return { message: { id: r.insertId, from: 'nurse', text, atMs: at, read: false, status: 'sent' } };
 }
 
 // ---- temporary chats --------------------------------------------------------------------------------------------
 // Messages (and their files) are deleted 2 days after they were sent, for the family too. NURSE_CHAT_KEEP_HOURS changes it.
-export const CHAT_KEEP_MS = Number(process.env.NURSE_CHAT_KEEP_HOURS ?? 48) * 3600e3;
+const CHAT_KEEP_MS = Number(process.env.NURSE_CHAT_KEEP_HOURS ?? 48) * 3600e3;
 export async function chatExpirePass(nowMs = Date.now()) {
   const before = nowMs - CHAT_KEEP_MS;
   await db().query('DELETE f FROM chat_files f JOIN chat_messages m ON m.id = f.message_id WHERE m.at_ms < ?', [before]);
@@ -182,11 +180,17 @@ function fileOut(id, name, type, size) {
   return { name, type, size: Number(size), url: `/api/app/nurse/chat/file?id=${id}&exp=${exp}&sig=${sign(id, exp)}` };
 }
 
+// At most FILES_A_DAY files and FILE_MB_A_DAY MB a day per nurse, so one sign-in cannot fill the database.
+const FILES_A_DAY = Number(process.env.NURSE_CHAT_FILES_A_DAY ?? 30), FILE_MB_A_DAY = Number(process.env.NURSE_CHAT_FILE_MB_A_DAY ?? 100);
 export async function chatSendFile(nurseId, body) {
+  const customer = String(body?.customer ?? '');
+  if (!await isPair(customer, nurseId)) throw fail(404, 'This family has no visits with you.');
   const f = decode(body?.file, FILE_TYPES, 10, 'file');
-  if (!await isPair(body?.customer, nurseId)) throw fail(404, 'This family has no visits with you.');
+  const [[used]] = await db().query(`SELECT COUNT(*) AS n, COALESCE(SUM(f.size), 0) AS bytes FROM chat_files f JOIN chat_messages m ON m.id = f.message_id
+    WHERE m.nurse_id = ? AND m.sender = 'nurse' AND m.at_ms > ?`, [nurseId, Date.now() - 24 * 3600e3]);
+  if (Number(used.n) >= FILES_A_DAY || Number(used.bytes) + f.data.length > FILE_MB_A_DAY * 1024 * 1024) throw fail(429, 'You have sent many files today. Please try again tomorrow.');
   const name = f.name.slice(0, 160), at = Date.now();
-  const [r] = await db().query("INSERT INTO chat_messages (customer_id, nurse_id, sender, body, at_ms) VALUES (?,?,'nurse',?,?)", [body.customer, nurseId, name, at]);
+  const [r] = await db().query("INSERT INTO chat_messages (customer_id, nurse_id, sender, body, at_ms) VALUES (?,?,'nurse',?,?)", [customer, nurseId, name, at]);
   await db().query('INSERT INTO chat_files (message_id, name, type, size, data) VALUES (?,?,?,?,?)', [r.insertId, name, f.type, f.data.length, f.data]);
   return { message: { id: r.insertId, from: 'nurse', text: name, atMs: at, read: false, status: 'sent', file: fileOut(r.insertId, name, f.type, f.data.length) } };
 }

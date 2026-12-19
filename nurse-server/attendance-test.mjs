@@ -148,6 +148,9 @@ try {
   const login = (email, password, extra = { 'X-Admin': '1' }) => raw('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json', ...extra }, body: JSON.stringify({ email, password }) });
   assert.equal((await login('care@example.test', 'wrong-password')).status, 401); ok('sign in: wrong password refused');
   assert.equal((await login('other@example.test', ADMIN)).status, 401); ok('sign in: wrong email refused');
+  assert.equal((await login('care@example.test', 'é'.repeat(ADMIN.length))).status, 401);
+  assert.equal((await raw('/api/admin/nurses', { headers: { Authorization: `Basic ${Buffer.from(`care@example.test:${'é'.repeat(ADMIN.length)}`).toString('base64')}` } })).status, 401);
+  ok('sign in: a guess with accented letters is a plain wrong password (its length tells nothing)');
   assert.equal((await login('care@example.test', ADMIN, {})).status, 403); ok('sign in: needs X-Admin');
   const good = await login(' Care@Example.test ', ADMIN);
   const cookie = (good.headers.get('set-cookie') ?? '').split(';')[0];

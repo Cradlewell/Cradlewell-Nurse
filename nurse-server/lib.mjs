@@ -44,8 +44,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS nurse_devices (
     token VARCHAR(250) PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL, nurse_key VARCHAR(64) NULL, updated_at DATETIME NOT NULL, INDEX (nurse_id))`,
   // Each nurse's last sign-in. state: 'approved', or 'pending' (not yet approved on the nurse app's sign-in server).
+  // token_epoch: signed into her tokens; signing out adds 1, which ends every token given before.
   `CREATE TABLE IF NOT EXISTS nurse_app_links (
-    nurse_id VARCHAR(20) PRIMARY KEY, state VARCHAR(10) NOT NULL, linked_at DATETIME NOT NULL)`,
+    nurse_id VARCHAR(20) PRIMARY KEY, state VARCHAR(10) NOT NULL, linked_at DATETIME NOT NULL, token_epoch INT NOT NULL DEFAULT 0)`,
   // The nurse app's sign-in account (its token's userId) locked to each nurse at her first match, used when the sign-in
   // server does not say which mobile number she signed in with. One account per nurse, one nurse per account.
   // confirmed 0: that mobile number came from the phone (anyone can send any), so the first sign-in for a nurse already in
@@ -53,6 +54,11 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS nurse_signin_users (
     signin_user_id VARCHAR(64) PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL UNIQUE, linked_at DATETIME NOT NULL,
     confirmed TINYINT NOT NULL DEFAULT 1, name VARCHAR(120) NULL)`,
+  // Errors from the live nurse app (app-errors.mjs): at is when the server got it, phone_at the phone's own time.
+  `CREATE TABLE IF NOT EXISTS nurse_app_errors (
+    id INT AUTO_INCREMENT PRIMARY KEY, at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, nurse_id VARCHAR(20) NULL, kind VARCHAR(10) NOT NULL,
+    message VARCHAR(500) NOT NULL, stack TEXT NULL, screen VARCHAR(120) NULL, phone_at VARCHAR(30) NULL, app_version VARCHAR(30) NULL,
+    device VARCHAR(80) NULL, INDEX (at))`,
   // Sign-ins whose mobile number and email match no Cradlewell nurse (last 30 days).
   `CREATE TABLE IF NOT EXISTS nurse_app_unmatched (
     k VARCHAR(200) PRIMARY KEY, name VARCHAR(120) NULL, email VARCHAR(160) NULL, phone VARCHAR(20) NULL, tried_at DATETIME NOT NULL)`,
@@ -129,6 +135,8 @@ export async function setup() {
   // her details as they are now.
   const [dcols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'nurse_devices'");
   if (!dcols.some((x) => x.c === 'nurse_key')) await db().query('ALTER TABLE nurse_devices ADD COLUMN nurse_key VARCHAR(64) NULL');
+  const [lcols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'nurse_app_links'");
+  if (!lcols.some((x) => x.c === 'token_epoch')) await db().query('ALTER TABLE nurse_app_links ADD COLUMN token_epoch INT NOT NULL DEFAULT 0');
   // Sign-in accounts locked before confirmation existed stay confirmed (DEFAULT 1): those nurses keep signing in.
   const [scols] = await db().query("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'nurse_signin_users'");
   if (!scols.some((x) => x.c === 'confirmed')) await db().query('ALTER TABLE nurse_signin_users ADD COLUMN confirmed TINYINT NOT NULL DEFAULT 1, ADD COLUMN name VARCHAR(120) NULL');
@@ -192,8 +200,20 @@ export function now() {
 
 // --- nurse sign-in tokens ------------------------------------------------------------------------------------------------
 // Signed together with the nurse's email and mobile number, so changing either in the Cradlewell dashboard ends the sign-in.
-const TOKEN_DAYS = 30;
+// 24 hours: the app then links again with its sign-in server sign-in (on its own), so a sign-in that server has ended,
+// or an approval it has taken back, stops working here within a day.
+const TOKEN_MS = 24 * 3600e3;
 const sign = (s) => createHmac('sha256', process.env.NURSE_TOKEN_SECRET).update(`nurse:${s}`).digest('base64url');
+// --- small helpers used by every module ------------------------------------------------------------------------------
+// An error the routes answer with its status and message (others are a 500).
+export const fail = (status, message) => Object.assign(new Error(message), { status });
+// A JSON column: mysql2 gives an object, some setups a string.
+export const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+// now() as a DATETIME value.
+export const stamp = (now) => `${now.date} ${now.time}:00`;
+// A real calendar day as YYYY-MM-DD (2030-02-30 is not).
+export const isDate = (d) => /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d ?? '') && addDays(d, 0) === d;
+
 export const mobile10 = (v) => String(v ?? '').replace(/\D/g, '').slice(-10);
 export const nurseKey = (n) => `${String(n.email ?? '').trim().toLowerCase()}|${mobile10(n.phone)}`;
 // A phone's push token is saved with deviceKey(her details at sign-in). When her email or mobile changes (her sign-in has
@@ -234,7 +254,7 @@ export async function devicesOf(nurseIds) {
 export const clientIp = (req) => (process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim() : '')
   || req.socket.remoteAddress || '';
 export function nurseToken(nurseId, key) {
-  const body = `${nurseId}.${Date.now() + TOKEN_DAYS * 864e5}`;
+  const body = `${nurseId}.${Date.now() + TOKEN_MS}`;
   return `${body}.${sign(`${body}|${key}`)}`;
 }
 export function nurseClaim(token) {

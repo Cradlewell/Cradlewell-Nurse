@@ -6,6 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { expoPushToken } from '../utils/registernotification';
 import { syncTracking } from './livelocation';
+import { DOWN_MSG, OFFLINE_MSG } from '../utils/messages';
 
 const BASE = (process.env.EXPO_PUBLIC_CRADLEWELL_URL ?? '').replace(/\/$/, '');
 const KEY = 'cw-token';
@@ -24,12 +25,13 @@ async function send(path, { method = 'GET', body, token, timeout = 15000 } = {})
             ...(body && { body: JSON.stringify(body) }),
         });
     } catch {
-        throw failure(`Could not reach the nurse server (${BASE}). Check that the phone is on the same Wi-Fi and the server is running.`);
+        throw failure(OFFLINE_MSG);
     } finally {
         clearTimeout(timer);
     }
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw failure(data.error || `Cradlewell answered ${r.status}.`, r.status);
+    // An answer without our JSON (nginx's own error page while the server is down or restarting): she is told so plainly.
+    if (!r.ok) throw failure(data.error || (r.status >= 500 ? DOWN_MSG : 'Something went wrong. Please try again.'), r.status);
     return data;
 }
 
@@ -178,7 +180,10 @@ export async function checkAccess() {
             await forgetCradlewell();
             return { ok: false, kind: e.status === 403 ? 'pending' : 'unmatched', message: e.message };
         }
-        if (e.status === 401) return { ok: false, kind: 'signin', message: e.message };
+        if (e.status === 401) {
+            await forgetCradlewell(); // her sign-in has ended: the old Cradlewell token is not kept
+            return { ok: false, kind: 'signin', message: e.message };
+        }
         if (await AsyncStorage.getItem(KEY)) return { ok: true };
         return { ok: false, kind: 'offline', message: e.message };
     }

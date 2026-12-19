@@ -5,9 +5,9 @@ import dayjs from 'dayjs';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { backupLabel, Button, Card, Chip, EmptyState, IconButton, InfoLine, M, onLeave, RADIUS, ScreenHeader, SectionTitle, T, useMonth } from '../../components/ui';
+import { backupLabel, Button, Card, Chip, EmptyState, IconButton, InfoLine, M, onLeave, ScreenHeader, SectionTitle, T, useMonth } from '../../components/ui';
 import { useBackState } from '../../components/BackButton';
-import { fmtTime } from '../../components/VisitCard';
+import { CheckTimes, fmtTime } from '../../components/VisitCard';
 
 const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const done = (v) => !!(v?.checkedInAt && v?.checkedOutAt);
@@ -94,17 +94,7 @@ function DayCard({ v, today }) {
                 {!!v.area && <InfoLine icon="map-pin">{v.area}</InfoLine>}
             </View>
             {open && (
-                <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: M.surfaceLow, borderRadius: RADIUS.inner }}>
-                    {[['Check-in', v.checkedInAt, 'log-in'], ['Check-out', v.checkedOutAt, 'log-out']].map(([k, t, ic]) => (
-                        <View key={k} style={{ flex: 1, rowGap: 4 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 6 }}>
-                                <Icon name={ic} size={14} color={M.onSurfaceVariant} />
-                                <Text style={[T.labelMedium, { color: M.onSurfaceVariant }]}>{k}</Text>
-                            </View>
-                            <Text style={[T.titleMedium, T.number]}>{t ? fmtTime(t) : '—'}</Text>
-                        </View>
-                    ))}
-                </View>
+                <CheckTimes v={v} />
             )}
             <Button kind="outline" title={open ? 'Hide details' : 'View details'} iconRight={open ? 'chevron-up' : 'chevron-down'}
                 onPress={() => setOpen((o) => !o)} />

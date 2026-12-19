@@ -1,6 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import Toast from "react-native-toast-message";
 import { AxiosServices, clearSession } from "../services/api";
 import { forgetCradlewell, forgetPhone, getInbox } from "../services/cradlewell";
 
@@ -20,10 +19,7 @@ export const AuthProvider = ({ children }) => {
     // first. Cradlewell's ids start with "cw-" (opened with readInbox). Either one failing still shows the other.
     const getNotifications = useCallback(async () => {
         const [own, cw] = await Promise.allSettled([AxiosServices.request('/nurse/nurse-notifications', 'GET'), getInbox()]);
-        if (own.status === 'rejected' && cw.status === 'rejected') {
-            Toast.show({ type: 'error', text1: own.reason?.response?.data?.message || "Network Error" });
-            return;
-        }
+        if (own.status === 'rejected' && cw.status === 'rejected') return; // offline or both down: the list stays as it was
         const mine = own.status === 'fulfilled' && own.value?.status === 200 ? own.value.data : null;
         const theirs = cw.status === 'fulfilled' ? cw.value : null;
         const list = [...(mine?.notifications ?? []),

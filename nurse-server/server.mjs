@@ -34,6 +34,7 @@
 //   POST /api/app/nurse/travel/request { date, type, other?, details, amount, file? }   a request about a day's travel, for admin (with a bill photo)
 //   GET  /api/app/nurse/travel/request/photo?id   the photo of one of her requests
 //   GET  /api/app/nurse/travel/photo?id            one of her bill photos
+//   POST /api/app/nurse/error   { errors: [...] }  crashes and errors from the live app, also before sign-in (app-errors.mjs)
 // The care team's dashboard /admin (today's attendance and visits, nurses, leave, profile edits and travel bills to approve), after signing in on /admin/login
 // (NURSE_ADMIN_EMAIL and NURSE_ADMIN_PASSWORD).
 // Visits come from the Cradlewell database (nurse_shifts), so a booking, a backup nurse or a date change made in the
@@ -43,12 +44,13 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { db, setup, now, mobile10, inboxList, inboxRead, clientIp, deviceKey, nurseKey, nurseToken, nurseClaim, nurseTokenValid } from './lib.mjs';
+import { db, setup, now, mobile10, inboxList, inboxRead, clientIp, deviceKey, nurseKey, nurseToken, nurseClaim, nurseTokenValid, fail } from './lib.mjs';
 import { nurseVisits, nurseMonth, verifyPin, unlockPin, alertPass, validPushToken, testPushes } from './visits.mjs';
 import { attendanceMonth, markAttendance, absentPass, startAttendance, myLeaves, applyLeave, allLeaveRequests, decideLeave, cancelLeave, syncLeaves, attendanceReminderPass, finishApprovals, weeklyOff, takenLeave, setAttendance } from './attendance.mjs';
 import { myChange, sendChange, changeDocuments, changeApplied, changeFile, allChanges, decideChange } from './profile-edit.mjs';
 import { adminDay, adminNurses, adminVisits } from './dashboard.mjs';
 import { visitRoute } from './route.mjs';
+import { listAppErrors, saveAppErrors } from './app-errors.mjs';
 import { trackingState, saveLocation, chatList, chatRead, chatSend, chatSendFile, chatFile, chatEdit, chatDelete, chatPin, chatExpirePass, chatDelivered } from './live.mjs';
 import { travelSetup, myBills, uploadBill, removeBill, submitDay, billPhoto, adminWeek, decideBill, markPaid, ocrPass, travelReminderPass, sendRequest, decideRequest, requestPhoto } from './travel.mjs';
 import { adminOnly, signedIn, rightLogin, sessionCookie, signOutCookie, passOk, frameAncestors, ADMIN_PAGE, LOGIN_PAGE } from './admin.mjs';
@@ -59,19 +61,21 @@ const FAVICON = readFileSync(new URL('./favicon.png', import.meta.url));
 // app folder is not marked "type": "module".
 const POLICIES = await import('data:text/javascript,' + encodeURIComponent(readFileSync(new URL('../constants/policies.js', import.meta.url), 'utf8')));
 const NURSE_BACKEND = (process.env.NURSE_BACKEND_URL || 'https://prod.cradlewell.com').replace(/\/$/, '');
-const fail = (status, message) => Object.assign(new Error(message), { status });
 
 // --- the signed-in nurse ----------------------------------------------------------------------------------------------
 async function nurseOnly(req) {
   const claim = nurseClaim(/^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1]);
   if (claim) {
-    const [[n]] = await db().query(`SELECT p.id, p.name, p.phone, p.email, p.staff_id, l.state FROM professionals p
+    const [[n]] = await db().query(`SELECT p.id, p.name, p.phone, p.email, p.staff_id, l.state, l.token_epoch FROM professionals p
       LEFT JOIN nurse_app_links l ON l.nurse_id = p.id WHERE p.id = ? AND p.kind = 'nurse' AND p.active = 1`, [claim.id]);
-    if (n?.state === 'approved' && mobile10(n.phone).length === 10 && nurseTokenValid(claim, nurseKey(n))) return n;
+    if (n?.state === 'approved' && mobile10(n.phone).length === 10 && nurseTokenValid(claim, tokenKey(n))) return n;
   }
   throw fail(401, 'Please sign in again.');
 }
 
+
+// What her token is signed with: her email and mobile, and the link's epoch (sign-out moves it on).
+const tokenKey = (n) => `${nurseKey(n)}|${n.token_epoch ?? 0}`;
 
 // Sign-in attempts per address: 30 an hour (a nurse sign-in that worked is taken off again).
 const hits = new Map();
@@ -126,8 +130,17 @@ async function addNurse(pr, mobile, email) { // undefined: not added
     const [used] = await c.query("SELECT id, name, email, phone, photo, active FROM professionals WHERE kind = 'nurse' ORDER BY active DESC");
     const same = used.filter((x) => mobile10(x.phone) === mobile || lowEmail(x.email) === email);
     if (same.length) return same.find((x) => mobile10(x.phone) === mobile && lowEmail(x.email) === email);
+    // The id: one more than both the highest CW-N id and the Cradlewell admin's counter that only goes up (its
+    // pro-seq-CW-N-), which is moved on too, so a removed nurse's id (and her visits, chats and bills) is never reused.
+    await c.beginTransaction();
     const [[m]] = await c.query("SELECT MAX(CAST(SUBSTRING(id, 6) AS UNSIGNED)) AS n, MAX(sort_order) AS s FROM professionals WHERE id LIKE 'CW-N-%'");
-    const id = `CW-N-${String((m.n ?? 0) + 1).padStart(3, '0')}`;
+    const [[seq]] = await c.query("SELECT v FROM meta WHERE k = 'pro-seq-CW-N-' FOR UPDATE");
+    const next = Math.max(Number(m.n ?? 0), Number(seq?.v ?? 0)) + 1;
+    const id = `CW-N-${String(next).padStart(3, '0')}`;
+    await c.query("INSERT INTO meta (k, v) VALUES ('pro-seq-CW-N-', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)", [next]);
+    // Sign-in rows left under this id (from before the counter) are not hers.
+    await c.query('DELETE FROM nurse_signin_users WHERE nurse_id = ?', [id]);
+    await c.query('DELETE FROM nurse_app_links WHERE nurse_id = ?', [id]);
     const txt = (v, max) => String(v ?? '').trim().slice(0, max);
     const name = txt(pr.fullName ?? pr.name, 80) || 'New nurse', qual = txt(pr.qualification, 120), spec = txt(pr.specialization, 80);
     await c.query(`INSERT INTO professionals (id, kind, name, role, designation, qualification, experience, phone, email, languages,
@@ -137,8 +150,12 @@ async function addNurse(pr, mobile, email) { // undefined: not added
       JSON.stringify(spec ? [spec] : []), JSON.stringify(qual ? [qual] : []), (m.s ?? 0) + 1]);
     // The main Cradlewell app's change counter, as when the care team adds a nurse: open dashboards reload the team.
     await c.query("UPDATE meta SET v = v + 1 WHERE k = 'version'");
+    await c.commit();
     console.log(`Nurse link: added new approved nurse ${id}.`);
-    return { id, name, email, phone: mobile, photo: null, active: 1, added: true };
+    return { id, name, email, phone: mobile, photo: null, active: 1 };
+  } catch (e) {
+    await c.rollback().catch(() => {});
+    throw e;
   } finally {
     await c.query("SELECT RELEASE_LOCK('nurse_app_add')").catch(() => {});
     c.release();
@@ -232,9 +249,9 @@ async function link(req, body) {
   if (!trusted && !trustApp) {
     // The mobile number came from the phone and the email can be changed on the sign-in server, so a nurse already in
     // Cradlewell is not given to a new sign-in account until the care team confirms it on /admin (Nurses). A nurse just
-    // added here is new: there are no one else's visits to see.
-    await db().query('INSERT IGNORE INTO nurse_signin_users (signin_user_id, nurse_id, linked_at, confirmed, name) VALUES (?,?,NOW(),?,?)',
-      [userId, n.id, n.added ? 1 : 0, String(pr.fullName ?? pr.name ?? '').slice(0, 120) || null]);
+    // added here waits too: her mobile number is saved on her Cradlewell profile, so the care team checks it first.
+    await db().query('INSERT IGNORE INTO nurse_signin_users (signin_user_id, nurse_id, linked_at, confirmed, name) VALUES (?,?,NOW(),0,?)',
+      [userId, n.id, String(pr.fullName ?? pr.name ?? '').slice(0, 120) || null]);
     const [[pin]] = await db().query('SELECT signin_user_id, confirmed FROM nurse_signin_users WHERE nurse_id = ?', [n.id]);
     if (pin?.signin_user_id !== userId) {
       console.log(`Nurse link: nurse ${n.id} is locked to another sign-in account.`);
@@ -248,10 +265,11 @@ async function link(req, body) {
   const state = approved ? 'approved' : 'pending';
   await db().query('INSERT INTO nurse_app_links (nurse_id, state, linked_at) VALUES (?,?,NOW()) ON DUPLICATE KEY UPDATE state = VALUES(state), linked_at = NOW()', [n.id, state]);
   if (state !== 'approved') throw fail(403, 'Your account is waiting for approval. You can use the app once Cradlewell admin approves it.');
+  const [[link]] = await db().query('SELECT token_epoch FROM nurse_app_links WHERE nurse_id = ?', [n.id]);
   await startAttendance(n.id, now());
   if (!n.photo && pr.image) copyPhoto(n.id, pr.image); // not awaited: sign-in does not wait for the photo
   hits.get(clientIp(req))?.pop(); // a sign-in that worked is not a try against the limit
-  return { nurse: { nurseId: n.id, name: n.name, token: nurseToken(n.id, nurseKey(n)) } };
+  return { nurse: { nurseId: n.id, name: n.name, token: nurseToken(n.id, tokenKey({ ...n, token_epoch: link.token_epoch })) } };
 }
 
 // First sign-ins waiting for the care team (link above): the nurse they claim and the sign-in account's own name.
@@ -276,6 +294,12 @@ async function decideSignin(body) {
 const routes = {
   'GET /api/health': async () => ({ ok: true }),
   'POST /api/app/nurse/link': ({ req, body }) => link(req, body),
+  // Errors from the live app, also from before sign-in (then without a nurse). 30 posts an hour per address.
+  'POST /api/app/nurse/error': async ({ req, body }) => {
+    limit(clientIp(req), 'app-error', 30, 3600e3);
+    const n = await nurseOnly(req).catch(() => null);
+    return saveAppErrors(n?.id ?? null, body);
+  },
   'GET /api/app/nurse/visits': async ({ req }) => {
     const n = await nurseOnly(req);
     chatDelivered(n.id); // her app is open: the family's waiting messages count as delivered
@@ -351,6 +375,7 @@ const routes = {
   'POST /api/app/nurse/device/forget': async ({ req, body }) => {
     const n = await nurseOnly(req);
     await db().query('DELETE FROM nurse_devices WHERE token = ? AND nurse_id = ?', [String(body?.pushToken ?? ''), n.id]);
+    await db().query('UPDATE nurse_app_links SET token_epoch = token_epoch + 1 WHERE nurse_id = ?', [n.id]); // her tokens end
     return { ok: true };
   },
   'GET /api/app/nurse/attendance': async ({ req, query }) => {
@@ -394,6 +419,7 @@ const routes = {
   'POST /api/admin/leave-requests/cancel': async ({ req, body }) => { adminOnly(req, true); return cancelLeave(body, now()); },
   // { bookingId, date, step? }: a visit locked after 10 wrong PINs can be checked in / out again (visits.mjs).
   'GET /api/admin/signins': async ({ req }) => { adminOnly(req); return { signins: await waitingSignins() }; },
+  'GET /api/admin/app-errors': async ({ req }) => { adminOnly(req); return listAppErrors(); },
   'POST /api/admin/signins/decide': async ({ req, body }) => { adminOnly(req, true); return decideSignin(body); },
   'POST /api/admin/visit-pin/unlock': async ({ req, body }) => { adminOnly(req, true); return unlockPin(body); },
   'GET /api/admin/profile-changes': async ({ req }) => { adminOnly(req); return { changes: await allChanges() }; },
@@ -426,6 +452,17 @@ function sendFile(res, { data, type, name }) {
 
 // Bodies are small JSON, except profile changes, which may carry a photo and documents (base64), chat files and bill photos.
 const BIG = new Set(['POST /api/app/nurse/profile-change', 'POST /api/app/nurse/profile-change/documents', 'POST /api/app/nurse/chat/file', 'POST /api/app/nurse/travel', 'POST /api/app/nurse/travel/request']);
+// Large uploads being received or worked on: at most 2 per nurse (the app sends one at a time) and BIG_MAX in all,
+// checked before the body is read, so a burst cannot hold many 15 MB bodies in memory.
+const BIG_MAX = Number(process.env.NURSE_BIG_MAX ?? 16);
+const bigNow = new Map();
+let bigAll = 0;
+function bigStart(id) {
+  if ((bigNow.get(id) ?? 0) >= 2 || bigAll >= BIG_MAX) throw fail(429, 'Another upload is still on its way. Please wait a moment and try again.');
+  bigNow.set(id, (bigNow.get(id) ?? 0) + 1);
+  bigAll += 1;
+  return () => { bigAll -= 1; const n = bigNow.get(id) - 1; if (n > 0) bigNow.set(id, n); else bigNow.delete(id); };
+}
 async function readJson(req, max = 64 * 1024) {
   let size = 0;
   const chunks = [];
@@ -499,15 +536,16 @@ ${ready ? '<a href="/admin" style="display:block;text-align:center;background:#3
   }
   if (req.method === 'GET' && ['/admin', '/admin/', '/admin/login'].includes(url.pathname)) {
     let inside;
-    try { inside = signedIn(req); } catch (e) { return send(e.status, { error: e.message }); }
+    try { inside = signedIn(req); } catch (e) { return send(e.status ?? 500, { error: e.message }); }
     if (url.pathname === '/admin/login') return inside ? go('/admin') : page(LOGIN_PAGE);
     return inside ? page(ADMIN_PAGE) : go('/admin/login');
   }
   const handler = routes[`${req.method} ${url.pathname}`];
   if (!handler) return send(404, { error: 'Not found.' });
+  let bigDone = null;
   try {
     const key = `${req.method} ${url.pathname}`;
-    if (BIG.has(key)) await nurseOnly(req); // only a signed-in nurse may send a large body
+    if (BIG.has(key)) bigDone = bigStart((await nurseOnly(req)).id); // only a signed-in nurse may send a large body
     // A photo (5 MB) and one document (10 MB) in base64 at most; the app sends further documents one at a time.
     const body = req.method === 'POST' ? await readJson(req, key === 'POST /api/app/nurse/profile-change' ? 22 * 1024 * 1024 : BIG.has(key) ? 15 * 1024 * 1024 : undefined) : undefined;
     const out = await handler({ req, res, body, query: url.searchParams });
@@ -516,7 +554,7 @@ ${ready ? '<a href="/admin" style="display:block;text-align:center;background:#3
     if (!e.status) console.error(e);
     else if (e.status === 409 || e.status === 422) console.log(`  refused: ${e.message}`); // shown to her too
     send(e.status ?? 500, { error: e.status ? e.message : 'Something went wrong. Please try again.' });
-  }
+  } finally { bigDone?.(); }
 });
 
 await setup();

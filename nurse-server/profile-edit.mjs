@@ -9,16 +9,14 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, devicesOf, inboxAdd } from './lib.mjs';
-import { push } from './visits.mjs';
+import { db, fail, stamp } from './lib.mjs';
+import { tellNurse } from './visits.mjs';
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
 const NURSE_BACKEND = (process.env.NURSE_BACKEND_URL || 'https://prod.cradlewell.com').replace(/\/$/, '');
 const DIR = process.env.NURSE_UPLOADS_DIR || fileURLToPath(new URL('./uploads/profile-changes', import.meta.url));
-const stamp = (now) => `${now.date} ${now.time}:00`;
 
 // The details she can change, with the dashboard's names for them. Mobile and Aadhaar cannot be changed in the app.
-export const FIELDS = { fullName: 'Full name', email: 'Email', gender: 'Gender', dob: 'Date of birth', qualification: 'Qualification',
+const FIELDS = { fullName: 'Full name', email: 'Email', gender: 'Gender', dob: 'Date of birth', qualification: 'Qualification',
   specialization: 'Specialization', experience: 'Experience (years)', address: 'Address' };
 const MAX = { fullName: 80, email: 120, gender: 10, dob: 10, qualification: 80, specialization: 80, experience: 2, address: 300 };
 const clean = (v, n) => String(v ?? '').trim().replace(/[ \t]+/g, ' ').slice(0, n);
@@ -224,7 +222,7 @@ export async function changeApplied(nurseId, body, now) {
 
 // The changed details onto her professionals row (only what she changed, so edits made in the Cradlewell dashboard
 // to other details stay). A new photo is copied into the Cradlewell app's uploads (CRADLEWELL_DIR).
-export async function toCradlewell(r) {
+async function toCradlewell(r) {
   const c = out(r, adminFile), f = c.after.fields, set = {};
   if (c.changed.includes('fullName') && f.fullName) set.name = f.fullName;
   if (c.changed.includes('email') && f.email) set.email = f.email.toLowerCase();
@@ -294,11 +292,6 @@ export async function decideChange(body, now) {
       body: status === 'approved' ? 'Open the app to finish.' : reason || 'Please edit and send again.',
     };
   }
-  try { await inboxAdd([r.nurse_id], note_); } catch (e) { console.log('Profile change notification not saved:', e.message); }
-  try {
-    const devices = await devicesOf([r.nurse_id]);
-    if (devices.length) await push(devices.map((d) => ({ to: d.token, sound: 'default', channelId: 'default', priority: 'high',
-      title: note_.title, body: note_.body, data: { kind: note_.kind, id } })));
-  } catch (e) { console.log('Profile change notification not sent:', e.message); }
+  await tellNurse(r.nurse_id, { ...note_, id });
   return { ok: true, change: out(r, adminFile) };
 }

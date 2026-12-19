@@ -1,10 +1,8 @@
 // The care team's dashboard on /admin: one day's attendance and visits, and the nurse list with a month's counts.
 // Read-only: approvals stay in attendance.mjs (leave) and profile-edit.mjs (profile edits).
-import { db, addDays, absMin, pinOpensAbs, OVERDUE_AFTER_MIN } from './lib.mjs';
+import { db, addDays, absMin, pinOpensAbs, OVERDUE_AFTER_MIN, fail, isDate } from './lib.mjs';
 import { CLOSES, OPENS, leaveConflicts, dayStatus, offDays } from './attendance.mjs';
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
-const isDate = (d) => /^20\d\d-\d\d-\d\d$/.test(d ?? '') && addDays(d, 0) === d;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 async function activeNurses() {

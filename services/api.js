@@ -3,6 +3,7 @@ import axios from "axios";
 import { Platform } from "react-native";
 import { router } from "expo-router";
 import Toast from "react-native-toast-message";
+import { DOWN_MSG, OFFLINE_MSG } from "../utils/messages";
 import { stopTracking } from "./livelocation";
 
 const BASE_URL = process.env.EXPO_PUBLIC_URL;
@@ -28,14 +29,13 @@ api.interceptors.response.use(
     (response) => response,
     async (error) => {
 
-        if (error.response?.status === 503) {
-            Toast.show({ type: "error", text1: "Service Unavailable" });
-        } else if (error.response?.status === 500) {
-            Toast.show({ type: "error", text1: "Network error" });
-        } else if (error.response?.status === 502) {
-            Toast.show({ type: "error", text1: "Bad Gateway" });
-        } else if (error.message === "Network Error") {
-            Toast.show({ type: "error", text1: "Network Error" });
+        // No pop-up here (many of these calls run in the background): the screen that asked shows the message.
+        // Unreachable, or the server's own error page while it is down: the plain words in place of the technical ones.
+        const status = error.response?.status;
+        if (!error.response) error.message = OFFLINE_MSG;
+        else if (status >= 502 || (status === 500 && !error.response.data?.message)) {
+            error.message = DOWN_MSG;
+            error.response.data = { message: DOWN_MSG };
         }
 
         return Promise.reject(error);

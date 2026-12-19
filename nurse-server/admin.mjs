@@ -1,14 +1,15 @@
 // The care team's page on this server: http://<server>/admin. Signed in on its own page /admin/login with the email
 // NURSE_ADMIN_EMAIL and password NURSE_ADMIN_PASSWORD (both in .env.local). Signing in sets a session cookie for 12 hours.
 // Shows today's attendance and visits and the nurse list, and the leave and profile edit requests to approve or reject.
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { clientIp } from './lib.mjs';
+import { clientIp, fail } from './lib.mjs';
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
-const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// Compares digests, so the time and the result never depend on the length or the bytes of a wrong guess.
+const digest = (s) => createHash('sha256').update(s).digest();
+const same = (a, b) => timingSafeEqual(digest(a), digest(b));
 const SESSION_HOURS = 12;
-export const COOKIE = 'nurse_admin';
+const COOKIE = 'nurse_admin';
 
 function settings() {
   const password = process.env.NURSE_ADMIN_PASSWORD ?? '';

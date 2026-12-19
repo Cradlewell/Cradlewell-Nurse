@@ -52,7 +52,7 @@ const Mydocuments = () => {
         .then((res) => { if (res?.status === 200) setDocuments(res?.data?.document); },
             (err) => {
                 console.log(err);
-                Toast.show({ type: 'error', text1: err?.response?.data?.message || "Network Error" });
+                Toast.show({ type: 'error', text1: err?.response?.data?.message || err.message });
             })
         .finally(() => setIsLoading(false));
 

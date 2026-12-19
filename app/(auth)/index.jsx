@@ -55,7 +55,7 @@ const Index = () => {
                 }
             } catch (err) {
                 console.log(err)
-                setSubmitError(err?.response?.data?.message || "Network Error");
+                setSubmitError(err?.response?.data?.message || err.message);
             } finally {
                 setIsLoading(false);
             }

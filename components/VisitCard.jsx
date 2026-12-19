@@ -63,6 +63,23 @@ export function usePinCheck(v, onChanged) {
 }
 
 // Why check-in is locked: an earlier visit is still missing a PIN.
+// The check-in and check-out times of a visit side by side ('—' when not yet).
+export function CheckTimes({ v }) {
+    return (
+        <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: M.surfaceLow, borderRadius: RADIUS.inner }}>
+            {[['Check-in', v.checkedInAt, 'log-in'], ['Check-out', v.checkedOutAt, 'log-out']].map(([k, t, ic]) => (
+                <View key={k} style={{ flex: 1, rowGap: 4 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 6 }}>
+                        <Icon name={ic} size={14} color={M.onSurfaceVariant} />
+                        <Text style={[T.labelMedium, { color: M.onSurfaceVariant }]}>{k}</Text>
+                    </View>
+                    <Text style={[T.titleMedium, T.number]}>{t ? fmtTime(t) : '—'}</Text>
+                </View>
+            ))}
+        </View>
+    );
+}
+
 export function BlockedNote({ by }) {
     return (
         <View style={{ flexDirection: 'row', columnGap: 10, padding: 12, backgroundColor: M.errorContainer, borderRadius: RADIUS.inner }}>

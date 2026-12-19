@@ -2,10 +2,10 @@ import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
 import Toast from 'react-native-toast-message';
 
-import { router, Stack } from 'expo-router';
+import { router, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { ActivityIndicator, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthProvider } from '../context/authcontext';
@@ -17,6 +17,7 @@ import { Icon } from '../components/Icon';
 import { MapHost } from '../components/MapHost';
 import { APP_MAX, M } from '../components/ui';
 import NetworkModal from './../components/modals/network';
+import { catchUncaughtErrors, reportError, sendErrors, setErrorScreen } from '../utils/errorlog';
 
 import 'react-native-reanimated';
 import '../services/livelocation'; // its background task must be defined as the app's code loads
@@ -41,6 +42,29 @@ const TOASTS = {
   info: (p) => <Snack {...p} kind="info" />,
 };
 
+// Live-app errors go to the nurse server (utils/errorlog.js): set up once as the app loads, and what is waiting from
+// last time (a crash, or an error while offline) is sent now.
+catchUncaughtErrors();
+sendErrors();
+
+// A screen that failed to draw: a plain message and Try again, in place of a blank or red screen. Expo Router shows it
+// for every screen under this layout.
+export function ErrorBoundary({ error, retry }) {
+  useEffect(() => { reportError(error, 'screen'); }, [error]);
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32, rowGap: 12, backgroundColor: M.surface }}>
+      <Icon name="warning-circle" size={40} color={M.error} />
+      <Text style={{ color: M.onSurface, fontFamily: 'jakartaBold', fontSize: 18, textAlign: 'center' }}>Something went wrong</Text>
+      <Text style={{ color: M.onSurfaceVariant, fontFamily: 'jakarta', fontSize: 14, lineHeight: 20, textAlign: 'center' }}>
+        {"This screen didn't load. We've been told about it. Please try again."}
+      </Text>
+      <Pressable onPress={retry} accessibilityRole="button" style={({ pressed }) => ({ marginTop: 8, minHeight: 48, paddingHorizontal: 24,
+        borderRadius: 24, justifyContent: 'center', backgroundColor: M.primary, opacity: pressed ? 0.85 : 1 })}>
+        <Text style={{ color: '#fff', fontFamily: 'jakartaMedium', fontSize: 15 }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const [loaded] = useFonts({
@@ -52,6 +76,8 @@ export default function RootLayout() {
   const insets = useSafeAreaInsets();
   const wide = useWindowDimensions().width > APP_MAX; // tablet, phone on its side, browser
   useBackButton(); // Android Back: screens, then Home, then "press again to exit" (components/BackButton.js)
+  const path = usePathname();
+  useEffect(() => { setErrorScreen(path); }, [path]); // sent with an error, so we know where it happened
 
   // Every start shows the splash screen; it then opens Login, or the app when the nurse is signed in.
   useEffect(() => {

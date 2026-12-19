@@ -2,7 +2,7 @@
 // from them: Card, Button, IconButton, Chip, IconTile, ListRow, InfoLine, EmptyState, SectionTitle, ScreenHeader, useDialog.
 import { useFocusEffect, useSegments } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Dimensions, Modal, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, Dimensions, Modal, Platform, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack, undoStep } from './BackButton';
 import { getMonth, getVisits } from '../services/cradlewell';
@@ -241,6 +241,41 @@ export function ListRow({ icon, title, subtitle, onPress, trailing, last = false
 }
 
 // An icon + text line inside a card (time, place, phone).
+// Material outlined text field: its label above (optional: a screen may put its own heading over it), 56 high, 1px outline (2px primary when focused), error text under it.
+export const FIELD_LABEL = [T.labelLarge, { color: M.onSurface }];
+export const inputBox = (focused, error) => ({
+    minHeight: 56, borderRadius: RADIUS.inner, backgroundColor: M.surfaceLowest,
+    borderWidth: focused || error ? 2 : 1, borderColor: error ? M.error : focused ? M.primary : M.outline,
+});
+export function TextField({ label, error, helper, prefix, editable = true, multiline, style, ...input }) {
+    const [focused, setFocused] = useState(false);
+    return (
+        <View style={[{ rowGap: 8 }, style]}>
+            {!!label && <Text style={FIELD_LABEL}>{label}</Text>}
+            <View style={[inputBox(focused, !!error), { flexDirection: 'row', alignItems: multiline ? 'flex-start' : 'center' }, !editable && { backgroundColor: M.surfaceLow, borderColor: M.outlineVariant }]}>
+                {!!prefix && (
+                    <View style={{ paddingHorizontal: 14, alignSelf: 'stretch', justifyContent: 'center', borderRightWidth: 1, borderRightColor: M.outlineVariant }}>
+                        <Text style={[T.bodyLarge, { color: editable ? M.onSurface : M.onSurfaceVariant }]}>{prefix}</Text>
+                    </View>
+                )}
+                <TextInput
+                    accessibilityLabel={label}
+                    {...input}
+                    editable={editable}
+                    multiline={multiline}
+                    textAlignVertical={multiline ? 'top' : 'center'}
+                    placeholderTextColor={M.onSurfaceVariant}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                    style={[T.bodyLarge, { flex: 1, paddingHorizontal: 16, paddingVertical: multiline ? 14 : 0, minHeight: multiline ? 112 : 52, color: editable ? M.onSurface : M.onSurfaceVariant }]}
+                />
+            </View>
+            {!!helper && !error && <Text style={T.bodyMedium}>{helper}</Text>}
+            {!!error && <Text style={[T.bodyMedium, { color: M.error }]}>{error}</Text>}
+        </View>
+    );
+}
+
 export function InfoLine({ icon, children, strong = false, color = M.primary }) {
     return (
         <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12 }}>

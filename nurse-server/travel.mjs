@@ -18,23 +18,22 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { createWorker } from 'tesseract.js';
-import { db, addDays, dow, devicesOf } from './lib.mjs';
+import { db, addDays, dow, devicesOf, fail } from './lib.mjs';
 import { decode } from './profile-edit.mjs';
-import { push } from './visits.mjs';
+import { push, tellNurse } from './visits.mjs';
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
 export const DAY_MAX = 10; // bill photos a day
-export const UPLOAD_DAYS = 7; // she can upload for today and the 6 days before
+const UPLOAD_DAYS = 7; // she can upload for today and the 6 days before
 const KEEP_DAYS = 56; // the app shows her last 8 weeks
 // Money to the paisa, without floating-point leftovers (0.1 + 0.2): rounded to 2 decimals. DECIMAL columns arrive as text.
 const paise = (n) => Math.round(Number(n) * 100) / 100;
 const money = (v) => (v == null ? null : paise(v));
 const MAX_AMOUNT = 20000; // rupees: a larger number on a bill is a phone number or a ticket number, not the fare
 // Above these admin is warned (a long bus trip can cost more; admin decides). 0: no limit.
-export const LIMITS = { bill: Number(process.env.TRAVEL_BILL_LIMIT ?? 500), day: Number(process.env.TRAVEL_DAY_LIMIT ?? 1000) };
+const LIMITS = { bill: Number(process.env.TRAVEL_BILL_LIMIT ?? 500), day: Number(process.env.TRAVEL_DAY_LIMIT ?? 1000) };
 const REMIND_AT = process.env.TRAVEL_REMIND_AT ?? '20:00'; // the evening reminder of bills not submitted
 
-export const TRAVEL_SCHEMA = `CREATE TABLE IF NOT EXISTS nurse_travel_bills (
+const TRAVEL_SCHEMA = `CREATE TABLE IF NOT EXISTS nurse_travel_bills (
   id INT AUTO_INCREMENT PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL, date DATE NOT NULL,
   status VARCHAR(10) NOT NULL DEFAULT 'draft', amount DECIMAL(8,2) NULL, ocr_state VARCHAR(8) NOT NULL DEFAULT 'waiting',
   ocr_amount DECIMAL(8,2) NULL, ocr_date DATE NULL, ocr_text VARCHAR(2000) NULL, note VARCHAR(200) NULL, photo MEDIUMBLOB NULL,
@@ -50,6 +49,8 @@ export async function travelSetup() {
   // The time printed on the bill (seconds after midnight): two bills of hers less than 2 minutes apart are one trip.
   await db().query('ALTER TABLE nurse_travel_bills ADD COLUMN ocr_time INT NULL AFTER ocr_date').catch(done(1060));
   await db().query('ALTER TABLE nurse_travel_requests ADD COLUMN paid_at DATETIME NULL AFTER decided_at').catch(done(1060));
+  // A request's photo, hashed like a bill's, so one photo is not paid twice (kept after the photo itself is let go).
+  await db().query('ALTER TABLE nurse_travel_requests ADD COLUMN photo_hash CHAR(64) NULL, ADD INDEX photo_hash (photo_hash)').catch(done(1060));
   // Amounts in rupees and paise (₹41.04), not whole rupees.
   await db().query('ALTER TABLE nurse_travel_bills MODIFY amount DECIMAL(8,2) NULL, MODIFY ocr_amount DECIMAL(8,2) NULL');
   await db().query('ALTER TABLE nurse_travel_bills ADD INDEX nurse_day (nurse_id, date)').catch(done(1061));
@@ -74,12 +75,13 @@ export async function travelSetup() {
   }
 }
 
-export const REQUEST_SCHEMA = `CREATE TABLE IF NOT EXISTS nurse_travel_requests (
+const REQUEST_SCHEMA = `CREATE TABLE IF NOT EXISTS nurse_travel_requests (
   id INT AUTO_INCREMENT PRIMARY KEY, nurse_id VARCHAR(20) NOT NULL, date DATE NOT NULL, type VARCHAR(10) NOT NULL, other VARCHAR(80) NULL,
   details VARCHAR(500) NOT NULL, amount DECIMAL(8,2) NULL, status VARCHAR(10) NOT NULL DEFAULT 'open', reply VARCHAR(200) NULL,
-  created_at DATETIME NOT NULL, decided_at DATETIME NULL, paid_at DATETIME NULL, INDEX nurse_day (nurse_id, date), INDEX (status))`;
+  created_at DATETIME NOT NULL, decided_at DATETIME NULL, paid_at DATETIME NULL, photo_hash CHAR(64) NULL,
+  INDEX nurse_day (nurse_id, date), INDEX (status), INDEX photo_hash (photo_hash))`;
 // The photo sent with a request (its own table, so the request lists do not carry photos). Let go like bill photos.
-export const REQUEST_PHOTO_SCHEMA = `CREATE TABLE IF NOT EXISTS nurse_travel_request_photos (
+const REQUEST_PHOTO_SCHEMA = `CREATE TABLE IF NOT EXISTS nurse_travel_request_photos (
   request_id INT PRIMARY KEY, photo MEDIUMBLOB NOT NULL)`;
 // has_photo for a request row read as r.
 const HAS_PHOTO = 'EXISTS(SELECT 1 FROM nurse_travel_request_photos x WHERE x.request_id = r.id) AS has_photo';
@@ -88,13 +90,8 @@ const HAS_PHOTO = 'EXISTS(SELECT 1 FROM nurse_travel_request_photos x WHERE x.re
 const dayText = (d) => { const x = new Date(`${d}T00:00:00Z`); return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][x.getUTCDay()]}, ${x.getUTCDate()} ${MONTH_NAMES[x.getUTCMonth()]} ${x.getUTCFullYear()}`; };
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const rs = (n) => `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 })}`;
-// A notification to one nurse's phones; a failure is logged, never stops what admin did.
-async function tell(nurseId, title, body) {
-  try {
-    const devices = await devicesOf([nurseId]);
-    if (devices.length) await push(devices.map((d) => ({ to: d.token, sound: 'default', channelId: 'default', priority: 'high', title, body, data: { kind: 'travel' } })));
-  } catch (e) { console.log('Travel notification failed:', e.message); }
-}
+// A notification to one nurse's phones (not her Notifications list); a failure is logged, never stops what admin did.
+const tell = (nurseId, title, body) => tellNurse(nurseId, { kind: 'travel', title, body }, { inbox: false });
 
 // Monday of the week of date d ('YYYY-MM-DD').
 export const weekOf = (d) => addDays(d, -((dow(d) + 6) % 7));
@@ -118,7 +115,7 @@ const fixDigits = (l) => { for (let x = ''; x !== l;) { x = l; l = l.replace(/(?
 const moneyNums = (line) => [...line.matchAll(NUM)].filter((m) => !NOT_MONEY_AFTER.test(line.slice(m.index + m[0].length)) && !COUNT_BEFORE.test(line.slice(0, m.index)))
   .map((m) => ({ n: rupees(m[2] ? `${m[1]}.${m[2]}` : m[1]), dec: m[2] ? 1 : 0 })).filter((x) => x.n != null);
 // { amount: score } for one OCR text.
-export function amountScores(text) {
+function amountScores(text) {
   const lines = String(text ?? '').split(/\r?\n/).map(fixDigits).filter((l) => l.trim());
   const score = new Map();
   const add = (n, s) => { if (n != null) score.set(n, Math.max(score.get(n) ?? 0, s) + (score.has(n) ? 0.5 : 0)); };
@@ -210,7 +207,7 @@ const TRANSIT = /b\.?\s?m[a-z]?\.?\s?t\.?\s?c|m[e3]tr[o0]|bmrc|namma\s*m/i; // "
 // A printed bus or metro ticket says how it was paid ("Total: ₹10.00 (UPI)") but is a ticket, not a screenshot: ticket
 // number, depot, fare class, a bus number plate (KA 57 F 4686, often misread "KALB7F4686").
 const TICKET = /\bt+\.?\s?no\b|ticket|depot|ordinary|express|vajra|conductor|\bwaybill|\bka\s?[0-9a-z]{2}\s?[a-z]{1,2}\s?\d{3,4}\b/i;
-export const isPaymentShot = (text) => PAY_APP.test(text) || (PAY_WORDS.test(text) && !RIDE_APP.test(text) && !TICKET.test(text));
+const isPaymentShot = (text) => PAY_APP.test(text) || (PAY_WORDS.test(text) && !RIDE_APP.test(text) && !TICKET.test(text));
 // true: not a payment screenshot, or one for BMTC / Metro.
 export const paymentOk = (text) => !isPaymentShot(text) || TRANSIT.test(text);
 
@@ -297,8 +294,16 @@ const hhmm = (sec) => `${String(Math.floor(sec / 3600)).padStart(2, '0')}:${Stri
 const freeCopies = (id) => db().query('UPDATE nurse_travel_bills SET copy_of = NULL WHERE copy_of = ?', [id]);
 
 // One bill read at a time: the single Tesseract worker's settings (page mode) are shared by every read.
-let lane = Promise.resolve();
-const readQueued = (photo, near) => { const p = lane.then(() => readBill(photo, near)); lane = p.catch(() => {}); return p; };
+// An upload waits for at most OCR_QUEUE_MAX reads before it; past that she is asked to try again, so a burst cannot
+// hold every later upload past the proxy's timeout. (Each nurse has at most 2 uploads in flight: server.mjs.)
+const OCR_QUEUE_MAX = Number(process.env.NURSE_OCR_QUEUE_MAX ?? 10);
+let lane = Promise.resolve(), queued = 0;
+const readQueued = (photo, near) => {
+  queued += 1;
+  const p = lane.then(() => readBill(photo, near)).finally(() => { queued -= 1; });
+  lane = p.catch(() => {});
+  return p;
+};
 
 // Photos are kept 90 days after a bill is paid or sent back: then the photo goes (the bill and its amounts stay).
 // At most once a day.
@@ -388,6 +393,7 @@ export async function uploadBill(nurseId, body, t) {
   let ocr = { state: 'waiting', text: null, amount: null, date: null, copy: null };
   let ocrAll = ''; // the text every reading pass found: a word one pass misses another may read
   if (process.env.NURSE_OCR !== '0') {
+    if (queued >= OCR_QUEUE_MAX) throw fail(503, 'Many bills are being read just now. Please try again in a minute.');
     try {
       const r = await readQueued(photo, date);
       ocr = { state: 'done', text: r.text.slice(0, 2000), amount: r.amount, date: r.date, copy: null };
@@ -638,10 +644,17 @@ export async function sendRequest(nurseId, body, t) {
     } catch { throw fail(400, 'This photo could not be opened. Please take it again.'); }
   }
   if (!photo && !PHOTO_OPTIONAL.includes(type)) throw fail(400, 'Add a photo of the bill.');
+  // A photo already sent as a bill, or with a request not declined, is not taken again (bills and requests are paid once).
+  const hash = photo ? createHash('sha256').update(photo).digest('hex') : null;
+  if (hash) {
+    const [[bill]] = await db().query('SELECT date FROM nurse_travel_bills WHERE photo_hash = ? LIMIT 1', [hash]);
+    const [[req]] = bill ? [[]] : await db().query("SELECT date FROM nurse_travel_requests WHERE photo_hash = ? AND status <> 'declined' LIMIT 1", [hash]);
+    if (bill || req) throw fail(409, `This photo was already sent ${bill ? 'as a bill' : 'with a request'}. Please send a photo of a different bill.`);
+  }
   // Any number of requests, also the same kind again for one day: admin decides each one (a request with the same amount
   // as a bill of hers that day is flagged on the admin page).
-  const [r] = await db().query('INSERT INTO nurse_travel_requests (nurse_id, date, type, other, details, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())',
-    [nurseId, date, type, other, details, raw ? Number(raw) : null]);
+  const [r] = await db().query('INSERT INTO nurse_travel_requests (nurse_id, date, type, other, details, amount, photo_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())',
+    [nurseId, date, type, other, details, raw ? Number(raw) : null, hash]);
   if (photo) {
     try { await db().query('INSERT INTO nurse_travel_request_photos (request_id, photo) VALUES (?, ?)', [r.insertId, photo]); } catch (e) {
       await db().query('DELETE FROM nurse_travel_requests WHERE id = ?', [r.insertId]); // no request without its photo

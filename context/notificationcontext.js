@@ -7,7 +7,7 @@ const NotificationContext = createContext(undefined);
 
 // Where a tapped notification opens. Cradlewell: a family's message opens that chat; a new visit opens Slots; travel bill
 // news opens Travel allowance; a check-in / check-out reminder opens Attendance (today's visits).
-export function openNotification(response) {
+function openNotification(response) {
     const data = response?.notification?.request?.content?.data;
     if (data?.type === 'chat' && data?.customerId) {
         router.navigate({ pathname: '/chat', params: { customer: data.customerId } });

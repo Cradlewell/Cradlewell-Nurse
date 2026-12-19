@@ -57,7 +57,7 @@ export default function Home() {
           <Image contentFit="cover" style={{ height: 44, width: 44, borderRadius: 22 }} source={{ uri: `${process.env.EXPO_PUBLIC_URL}${photo}`, headers: token ? { Authorization: `Bearer ${token}` } : undefined }} accessibilityLabel="Your photo" />
         ) : (
           <View style={{ height: 44, width: 44, borderRadius: 22, backgroundColor: M.primaryContainer, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={[T.titleMedium, { color: M.onPrimaryContainer }]}>{initials || '?'}</Text>
+            {initials ? <Text style={[T.titleMedium, { color: M.onPrimaryContainer }]}>{initials}</Text> : <Icon name="user" size={22} color={M.onPrimaryContainer} />}
           </View>
         )}
         {/* Home opens only for a nurse the care team approved, so she is shown as verified. */}
@@ -93,6 +93,12 @@ export default function Home() {
           <SectionTitle right={data ? <Text style={[T.bodyMedium, T.number]}>{today.length === 1 ? '1 visit' : `${today.length} visits`}</Text> : null}>
             {"Today's schedule"}
           </SectionTitle>
+          {data && !!error && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8 }} accessibilityLiveRegion="polite">
+              <Icon name="offline" size={18} color={M.error} />
+              <Text style={[T.bodyMedium, { flex: 1 }]}>{"Can't update right now. These are your visits from earlier."}</Text>
+            </View>
+          )}
           {!data && !error && <ActivityIndicator style={{ marginVertical: 24 }} size="large" color={M.primary} />}
           {!data && !!error && (
             <EmptyState icon="offline" tone="error" title="Couldn't load your visits" text={error}

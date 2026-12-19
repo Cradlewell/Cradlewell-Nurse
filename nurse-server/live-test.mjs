@@ -49,7 +49,7 @@ let server;
 async function at(clock) {
   server?.kill();
   server = spawn(process.execPath, ['server.mjs'], { stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, PORT: String(PORT), NURSE_BACKEND_URL: 'http://localhost:5196', NURSE_LINK_TRUST_APP: '1', NURSE_PUSH_TEST: '1', NURSE_FIXED_CLOCK: clock } });
+    env: { ...process.env, PORT: String(PORT), NURSE_BACKEND_URL: 'http://localhost:5196', NURSE_LINK_TRUST_APP: '1', NURSE_PUSH_TEST: '1', NURSE_FIXED_CLOCK: clock, NURSE_CHAT_FILES_A_DAY: '2' } });
   await new Promise((ok) => server.stdout.on('data', (x) => String(x).includes('Nurse server on') && ok()));
 }
 const call = async (path, { method = 'GET', body, token } = {}) => {
@@ -147,6 +147,10 @@ try {
   assert.equal(tooBig.status, 413); assert.match(tooBig.error, /under 10 MB/); ok('a file over 10 MB is refused');
   assert.equal((await call('/chat/file', { method: 'POST', token, body: { customer: FAM, file: { name: 'x.exe', data: Buffer.from('MZ....').toString('base64') } } })).status, 400); ok('a program file is refused');
   assert.equal((await call('/chat/file', { method: 'POST', token, body: { customer: 'NOT-HERS', file: { name: 'a.png', data: png.toString('base64') } } })).status, 404); ok('a file to a family she does not visit is refused');
+  const second = await call('/chat/file', { method: 'POST', token, body: { customer: FAM, file: { name: 'second.png', data: png.toString('base64') } } });
+  assert.equal(second.message.file.type, 'image/png');
+  const third = await call('/chat/file', { method: 'POST', token, body: { customer: FAM, file: { name: 'third.png', data: png.toString('base64') } } });
+  assert.equal(third.status, 429); ok('files a day are capped (NURSE_CHAT_FILES_A_DAY)');
 
   // Edit, delete and pin.
   const famMsg = (await call(`/chat?customer=${FAM}`, { token })).messages.find((m) => m.from === 'family');
@@ -170,6 +174,20 @@ try {
   assert.equal((await call('/chat/delete', { method: 'POST', token, body: { id: own.id } })).ok, true);
   assert.equal((await call(`/chat?customer=${FAM}`, { token })).messages.some((m) => m.id === own.id), false); ok('deletes her message');
   assert.equal((await call('/chat/delete', { method: 'POST', token, body: { id: 999999999 } })).status, 404); ok('an unknown message is refused');
+
+  // Her bookings with the family cancelled: her messages there can no longer be changed, and the visits she had not
+  // checked in to leave her list.
+  const kept = (await call('/chat', { method: 'POST', token, body: { customer: FAM, text: 'See you tomorrow' } })).message;
+  const open = async () => (await call('/visits', { token })).visits.filter((x) => x.bookingId === BOOK && !x.checkedInAt).length;
+  assert.ok(await open() > 0);
+  await db().query("UPDATE bookings SET status = 'cancelled' WHERE id = ?", [BOOK]);
+  for (const [path, body] of [['/chat/edit', { id: kept.id, text: 'x' }], ['/chat/pin', { id: kept.id }], ['/chat/delete', { id: kept.id }]]) {
+    assert.equal((await call(path, { method: 'POST', token, body })).status, 404);
+  }
+  ok('booking cancelled: her message there cannot be edited, pinned or deleted');
+  assert.equal(await open(), 0); ok('... and the visits she had not checked in to leave her list');
+  await db().query("UPDATE bookings SET status = 'confirmed' WHERE id = ?", [BOOK]);
+  assert.equal((await call('/chat/delete', { method: 'POST', token, body: { id: kept.id } })).ok, true);
 
   // Temporary chats: messages and files over 2 days old are deleted.
   const { chatExpirePass } = await import('./live.mjs');

@@ -1,8 +1,6 @@
 // A nurse's visits, her month, check-in / check-out with the family's PIN, and phone notifications.
-import { db, devicesOf, addDays, absMin, pinOpensAbs, fromMin, fmtTime, fmtDateRuns, visitPin, PIN_OPENS_BEFORE_MIN, REMIND_BEFORE_MIN, OVERDUE_AFTER_MIN } from './lib.mjs';
+import { db, devicesOf, inboxAdd, addDays, absMin, pinOpensAbs, fromMin, fmtTime, fmtDateRuns, visitPin, PIN_OPENS_BEFORE_MIN, REMIND_BEFORE_MIN, OVERDUE_AFTER_MIN, fail, json } from './lib.mjs';
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
-const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 
 // A visit ended without both PINs blocks her next check-in. Visits older than this many days no longer count.
 const PENDING_DAYS = 7;
@@ -23,7 +21,7 @@ export async function nurseVisits(nurseId, now) {
     FROM nurse_shifts s LEFT JOIN shift_checks c ON c.booking_id = s.booking_id AND c.date = s.date
     LEFT JOIN customers cu ON cu.id = s.customer_id LEFT JOIN bookings b ON b.id = s.booking_id
     LEFT JOIN professionals op ON op.id = s.original_nurse_id
-    WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? ORDER BY s.date, s.start`, [nurseId, addDays(now.date, -PENDING_DAYS), addDays(now.date, 14)]);
+    WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? AND (b.status IS NULL OR b.status <> 'cancelled' OR c.checked_in_at IS NOT NULL) ORDER BY s.date, s.start`, [nurseId, addDays(now.date, -PENDING_DAYS), addDays(now.date, 14)]);
   const nowAbs = absMin(now.date, now.time);
   return rows.map((r) => {
     const s = { date: r.date, start: r.start, end: r.end };
@@ -63,7 +61,7 @@ export async function nurseMonth(nurseId, month) {
     FROM nurse_shifts s LEFT JOIN shift_checks c ON c.booking_id = s.booking_id AND c.date = s.date
     LEFT JOIN customers cu ON cu.id = s.customer_id LEFT JOIN bookings b ON b.id = s.booking_id
     LEFT JOIN professionals op ON op.id = s.original_nurse_id
-    WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? ORDER BY s.date, s.start`, [nurseId, from, to]);
+    WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? AND (b.status IS NULL OR b.status <> 'cancelled' OR c.checked_in_at IS NOT NULL) ORDER BY s.date, s.start`, [nurseId, from, to]);
   const [leaves] = await db().query('SELECT from_date, to_date, kind, reason FROM leaves WHERE pro_id = ? AND from_date <= ? AND to_date >= ? ORDER BY from_date',
     [nurseId, to, from]);
   return {
@@ -118,7 +116,7 @@ export async function verifyPin({ bookingId, date, nurseId, pin, step = 'check-i
   if (step === 'check-in' && !c?.checked_in_at) {
     const [mine] = await db().query(`SELECT s.date, s.start, c.checked_in_at, c.checked_out_at, cu.name AS family
       FROM nurse_shifts s LEFT JOIN shift_checks c ON c.booking_id = s.booking_id AND c.date = s.date LEFT JOIN customers cu ON cu.id = s.customer_id
-      WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? ORDER BY s.date, s.start`, [nurseId, addDays(date, -PENDING_DAYS), date]);
+      LEFT JOIN bookings b ON b.id = s.booking_id WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? AND (b.status IS NULL OR b.status <> 'cancelled' OR c.checked_in_at IS NOT NULL) ORDER BY s.date, s.start`, [nurseId, addDays(date, -PENDING_DAYS), date]);
     const b = unfinishedBefore(mine, s);
     if (b) throw fail(409, `Finish your visit with ${b.family} on ${fmtDateRuns([b.date])} first: its ${b.pin} PIN is still pending.`);
   }
@@ -197,6 +195,17 @@ function message(kind, visits) {
   return { title: `Visit ends at ${fmtTime(v.end)}`, body: `Ask ${v.family} for the check-out PIN and enter it in the app to end the shift.` };
 }
 
+// One notification to one nurse: in her Notifications list in the app (inbox: false leaves it out) and on her phones.
+// A failure is logged, never thrown: what the care team did stays done.
+export async function tellNurse(nurseId, { kind, title, body, id }, { inbox = true } = {}) {
+  if (inbox) try { await inboxAdd([nurseId], { kind, title, body }); } catch (e) { console.log(`Notification (${kind}) not saved:`, e.message); }
+  try {
+    const devices = await devicesOf([nurseId]);
+    const data = id == null ? { kind } : { kind, id };
+    if (devices.length) await push(devices.map((d) => ({ to: d.token, sound: 'default', channelId: 'default', priority: 'high', title, body, data })));
+  } catch (e) { console.log(`Notification (${kind}) not sent:`, e.message); }
+}
+
 // Expo takes up to 100 messages per request. A phone that no longer takes notifications is forgotten.
 // A batch that fails is logged and the rest are still sent (never thrown: callers have already recorded them as sent).
 export async function push(messages) {
@@ -221,7 +230,8 @@ export async function alertPass(now) {
   const from = addDays(now.date, -1);
   const [rows] = await db().query(`SELECT s.booking_id, s.date, s.start, s.end, s.nurse_id, cu.name AS family, c.checked_in_at, c.checked_out_at
     FROM nurse_shifts s LEFT JOIN shift_checks c ON c.booking_id = s.booking_id AND c.date = s.date LEFT JOIN customers cu ON cu.id = s.customer_id
-    WHERE s.date >= ? ORDER BY s.date, s.start`, [from]);
+    LEFT JOIN bookings b ON b.id = s.booking_id WHERE s.date >= ? AND (b.status IS NULL OR b.status <> 'cancelled' OR c.checked_in_at IS NOT NULL)
+    ORDER BY s.date, s.start`, [from]);
   const due = dueAlerts(rows.map((r) => ({ bookingId: r.booking_id, date: r.date, start: r.start, end: r.end, nurseId: r.nurse_id,
     family: r.family ?? 'the family', checkedIn: !!r.checked_in_at, checkedOut: !!r.checked_out_at })), now);
   if (!due.length) return [];

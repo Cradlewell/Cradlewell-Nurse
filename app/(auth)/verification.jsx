@@ -111,7 +111,7 @@ const Verification = () => {
                     else router.replace({ pathname: '/myprofile', params: { mode: 'create' } });
                 }
             } catch (err) {
-                setInvalidOtp(err?.response?.data?.message || 'Network error');
+                setInvalidOtp(err?.response?.data?.message || err.message);
                 console.log(err?.response?.data);
             } finally {
                 setIsLoading(false);
@@ -129,7 +129,7 @@ const Verification = () => {
             const res = await AxiosServices.request('/nurse/resend-otp', 'POST');
             if (res?.status === 200) Toast.show({ type: 'success', text1: 'A new code has been sent' });
         } catch (err) {
-            Toast.show({ type: 'error', text1: err?.response?.data?.message });
+            Toast.show({ type: 'error', text1: err?.response?.data?.message || err.message });
             console.log(err);
         }
     };

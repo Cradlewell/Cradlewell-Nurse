@@ -272,12 +272,16 @@ try {
   const noPhoto = await ask({ date: '2030-03-12', type: 'date', amount: '10' });
   assert.equal(noPhoto.status, 400); assert.match(noPhoto.error, /Add a photo of the bill/); ok('request about a bill: needs its photo');
   for (const type of ['date', 'unread', 'limit']) {
-    const q = await ask({ date: '2030-03-12', type, amount: '10', file: shot });
+    const q = await ask({ date: '2030-03-12', type, amount: '10', file: type === 'date' ? shot : await bill(['Bus ticket', `Fare Rs 10 ${type}`]) });
     assert.equal(q.status, 200); assert.equal(q.request.hasPhoto, true);
   }
   assert.equal(q1.request.hasPhoto, false); ok('request: the photo is kept with it (none needed without a bill)');
   ok('request: details are optional');
-  assert.equal((await ask({ date: '2030-03-12', type: 'amount', details: 'One more please', amount: '10', file: shot })).status, 200); ok('no cap on requests a day (admin decides each)');
+  const sameShot = await ask({ date: '2030-03-12', type: 'amount', amount: '10', file: shot });
+  assert.equal(sameShot.status, 409); assert.match(sameShot.error, /already sent with a request/); ok('request: a photo already sent with a request is refused');
+  const billShot = await ask({ date: '2030-03-12', type: 'amount', amount: '160', file: toFile });
+  assert.equal(billShot.status, 409); assert.match(billShot.error, /already sent as a bill/); ok('request: a photo already sent as a bill is refused');
+  assert.equal((await ask({ date: '2030-03-12', type: 'amount', details: 'One more please', amount: '10', file: await bill(['Bus ticket', 'Fare Rs 10 more']) })).status, 200); ok('no cap on requests a day (admin decides each)');
   assert.equal((await call('/api/app/nurse/travel', { token })).requests.filter((x) => x.date === '2030-03-12').length, 7); ok('she sees her requests');
   w = await call('/api/admin/travel?week=2030-03-11', { cookie });
   const seen = w.requests.find((x) => x.id === q1.request.id);

@@ -8,10 +8,10 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { Icon } from '../../components/Icon';
-import { BackHeader, Button, Card, M, RADIUS, T } from '../../components/ui';
+import { BackHeader, Button, Card, M, RADIUS, T, TextField } from '../../components/ui';
 import { useBackState } from '../../components/BackButton';
 import { sendTravelRequest } from '../../services/cradlewell';
 import { base64Of } from '../../services/profilechange';
@@ -35,18 +35,6 @@ function Label({ children, hint }) {
             <Text style={T.titleSmall}>{children}</Text>
             {!!hint && <Text style={T.bodyMedium}>{hint}</Text>}
         </View>
-    );
-}
-
-// A text box in the app's style; its border turns blue while typing.
-function Field({ value, onChange, placeholder, label, multiline, max, keyboardType }) {
-    const [focused, setFocused] = useState(false);
-    return (
-        <TextInput value={value} onChangeText={onChange} multiline={multiline} maxLength={max} keyboardType={keyboardType}
-            onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} accessibilityLabel={label}
-            placeholder={placeholder} placeholderTextColor={M.onSurfaceVariant}
-            style={[T.bodyLarge, { backgroundColor: M.surfaceLowest, borderRadius: RADIUS.inner, borderWidth: focused ? 2 : 1, borderColor: focused ? M.primary : M.outline,
-                paddingHorizontal: 16, paddingVertical: 14, minHeight: multiline ? 120 : 52, textAlignVertical: multiline ? 'top' : 'center' }]} />
     );
 }
 
@@ -165,15 +153,15 @@ export default function TravelRequest() {
                             {type === 'other' && (
                                 <View>
                                     <Label>What is it?</Label>
-                                    <Field value={other} onChange={(t) => { setOther(t); setError(null); }} max={80} label="What is your request about"
+                                    <TextField value={other} onChangeText={(t) => { setOther(t); setError(null); }} maxLength={80} accessibilityLabel="What is your request about"
                                         placeholder="For example: parking fee, toll, train ticket" />
                                 </View>
                             )}
 
                             <View>
                                 <Label hint="The amount you are asking to be paid">Amount</Label>
-                                <Field value={amount} onChange={(t) => { setAmount(t.replace(/[^\d.]/g, '')); setError(null); }} max={8} keyboardType="decimal-pad"
-                                    label="Amount in rupees" placeholder="₹ 0.00" />
+                                <TextField value={amount} onChangeText={(t) => { setAmount(t.replace(/[^\d.]/g, '')); setError(null); }} maxLength={8} keyboardType="decimal-pad"
+                                    accessibilityLabel="Amount in rupees" placeholder="₹ 0.00" />
                             </View>
 
                             <View>

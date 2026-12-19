@@ -60,8 +60,9 @@ const link = async (token, phone) => {
 };
 const ADMIN = { Authorization: `Basic ${Buffer.from(`care@example.test:${ADMIN_PW}`).toString('base64')}`, 'X-Admin': '1', 'Content-Type': 'application/json' };
 const signins = async () => (await (await fetch(`http://localhost:${PORT}/api/admin/signins`, { headers: ADMIN })).json()).signins;
-const decide = async (decision) => (await fetch(`http://localhost:${PORT}/api/admin/signins/decide`, { method: 'POST', headers: ADMIN,
-  body: JSON.stringify({ nurseId: p.id, decision }) })).status;
+const decide = async (decision, nurseId = p.id) => (await fetch(`http://localhost:${PORT}/api/admin/signins/decide`, { method: 'POST', headers: ADMIN,
+  body: JSON.stringify({ nurseId, decision }) })).status;
+const [[seqBefore]] = await db().query("SELECT v FROM meta WHERE k = 'pro-seq-CW-N-'");
 
 let passed = 0;
 const ok = (name) => { passed += 1; console.log(`ok  ${name}`); };
@@ -84,9 +85,14 @@ try {
   assert.equal((await link(ACC1, MOBILE)).nurse?.nurseId, p.id); ok('her own account still signs in');
   assert.equal((await link(NEW_WAIT, NEW_MOBILE)).status, 403); ok('new nurse, not approved yet: waits');
   assert.equal((await newNurses()).length, 0); ok('... and is not added to Cradlewell');
-  const added = await link(NEW_OK, NEW_MOBILE);
+  const first = await link(NEW_OK, NEW_MOBILE);
   const [nn] = await newNurses();
-  assert.ok(nn && added.nurse?.nurseId === nn.id && /^CW-N-\d{3}$/.test(nn.id)); ok('new nurse, approved: added to Cradlewell and signed in');
+  assert.equal(first.status, 403); assert.ok(nn && /^CW-N-\d{3}$/.test(nn.id)); ok('new nurse, approved: added to Cradlewell; her first sign-in waits for the care team');
+  const [[seq]] = await db().query("SELECT v FROM meta WHERE k = 'pro-seq-CW-N-'");
+  assert.equal(Number(seq.v), Number(nn.id.slice(5))); ok('... with the next id of the counter that only goes up (a removed id is never reused)');
+  assert.equal(await decide('confirm', nn.id), 200);
+  const added = await link(NEW_OK, NEW_MOBILE);
+  assert.equal(added.nurse?.nurseId, nn.id); ok('care team confirms: signed in');
   assert.equal(nn.name, 'New Nurse Test'); assert.equal(nn.experience, 3); ok('... with her profile details');
   assert.deepEqual(nn.shift_types, ['day', 'night']); ok('... available for day and night shifts');
   let photo;
@@ -95,10 +101,15 @@ try {
   assert.equal((await link(NEW_OK, NEW_MOBILE)).nurse?.nurseId, nn.id); assert.equal((await newNurses()).length, 1); ok('signing in again adds no second record');
   await db().query('UPDATE professionals SET active = 0 WHERE id = ?', [nn.id]);
   assert.equal((await link(NEW_OK, NEW_MOBILE)).status, 403); assert.equal((await newNurses()).length, 1); ok('a nurse made inactive is refused and not added again');
-  const good = await link('approved');
+  let good = await link('approved');
   assert.equal(good.nurse?.nurseId, p.id); ok('approved, mobile and email match (any format or case): signed in');
   const visits = await fetch(`http://localhost:${PORT}/api/app/nurse/visits`, { headers: { Authorization: `Bearer ${good.nurse.token}` } });
   assert.equal(visits.status, 200); ok('her sign-in works');
+  const out = await fetch(`http://localhost:${PORT}/api/app/nurse/device/forget`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${good.nurse.token}` }, body: JSON.stringify({ pushToken: 'none' }) });
+  assert.equal(out.status, 200);
+  assert.equal((await fetch(`http://localhost:${PORT}/api/app/nurse/visits`, { headers: { Authorization: `Bearer ${good.nurse.token}` } })).status, 401); ok('signing out ends her token');
+  good = await link('approved');
+  assert.equal((await fetch(`http://localhost:${PORT}/api/app/nurse/visits`, { headers: { Authorization: `Bearer ${good.nurse.token}` } })).status, 200); ok('... and signing in again gives a new one');
   const bad = await new Promise((done) => { const c = connect(PORT, 'localhost', () => c.write('GET //a:x HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n')); let t = ''; c.on('data', (d) => { t += d; }); c.on('close', () => done(t)); });
   assert.match(bad, /^HTTP\/1\.1 400/); ok('a malformed address is answered 400');
   assert.equal((await fetch(`http://localhost:${PORT}/api/app/nurse/visits`, { headers: { Authorization: `Bearer ${good.nurse.token}` } })).status, 200); ok('... and the server keeps running');
@@ -119,6 +130,8 @@ try {
   await db().query("DELETE FROM nurse_devices WHERE token = 'ExponentPushToken[link-test]'");
   for (const x of await newNurses()) for (const t of ['nurse_app_links', 'nurse_attendance_start', 'nurse_attendance']) await db().query(`DELETE FROM ${t} WHERE nurse_id = ?`, [x.id]);
   await db().query('DELETE FROM professionals WHERE email = ?', [NEW_EMAIL]);
+  if (seqBefore) await db().query("UPDATE meta SET v = ? WHERE k = 'pro-seq-CW-N-'", [seqBefore.v]);
+  else await db().query("DELETE FROM meta WHERE k = 'pro-seq-CW-N-'");
   if (oldLink) await db().query('INSERT INTO nurse_app_links (nurse_id, state, linked_at) VALUES (?,?,?)', [oldLink.nurse_id, oldLink.state, oldLink.linked_at]);
   await db().end();
 }
