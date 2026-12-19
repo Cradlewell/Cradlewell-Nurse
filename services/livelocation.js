@@ -8,7 +8,7 @@
 import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { Linking, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { sendLocation } from './cradlewell';
 
 const TASK = 'cradlewell-live-location';
@@ -16,12 +16,10 @@ const EVERY_MS = 10000;
 const native = Platform.OS !== 'web';
 const expoGo = Constants.executionEnvironment === 'storeClient'; // Expo Go cannot share location in the background
 
-// 'off' | 'sharing' (in the background too) | 'open' (only while the app is open) | 'denied' (location not allowed)
+// 'off' | 'sharing' (in the background too) | 'open' (only while the app is open) | 'denied' (location not allowed;
+// components/LocationGate.jsx then keeps the app closed until she turns it on)
 let state = 'off';
-const listeners = new Set();
-const setState = (s) => { if (s !== state) { state = s; listeners.forEach((f) => f(s)); } };
-export const trackingStatus = () => state;
-export function onTrackingStatus(f) { listeners.add(f); return () => listeners.delete(f); }
+const setState = (s) => { state = s; };
 
 async function send(coords) {
     try {
@@ -78,23 +76,9 @@ async function startTracking() {
     setState('open');
 }
 
-// Location while the app is open. Asked once per app start (not every 15 seconds); after that, allowLocation().
-let askedForeground = false;
+// Location while the app is open: LocationGate asks for it, and keeps the app closed without it.
 async function foregroundAllowed() {
-    const now = await Location.getForegroundPermissionsAsync();
-    if (now.status === 'granted') return true;
-    if (askedForeground || !now.canAskAgain) return false;
-    askedForeground = true;
-    return (await Location.requestForegroundPermissionsAsync()).status === 'granted';
-}
-
-// Home's "Turn on location": asks again, or opens the app's settings when the phone will not ask any more.
-export async function allowLocation() {
-    const now = await Location.getForegroundPermissionsAsync();
-    if (now.status !== 'granted' && !now.canAskAgain) return Linking.openSettings();
-    askedForeground = false;
-    askedBackground = false;
-    await startTracking().catch((e) => console.log('Live location:', e.message));
+    return (await Location.getForegroundPermissionsAsync()).status === 'granted';
 }
 
 // "Allow all the time". Android opens the app's settings page for it; asked once (her answer is then kept).

@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AttendanceCard from '../../components/AttendanceCard';
@@ -15,7 +15,6 @@ import { backupLabel, Button, Card, EmptyState, M, RADIUS, SectionTitle, T } fro
 import { fmtTime } from '../../components/VisitCard';
 import { useAuth } from '../../context/authcontext';
 import { AxiosServices } from '../../services/api';
-import { allowLocation, onTrackingStatus, trackingStatus } from '../../services/livelocation';
 
 const ACTIONS = [
   ['calendar-plus', 'Apply for leave', '/leaverequest'],
@@ -30,8 +29,6 @@ export default function Home() {
   const [refreshing, setRefreshing] = useState(false);
   const { data, error, load } = useCradlewellVisits();
   const { token } = useAuth();
-  const [tracking, setTracking] = useState(trackingStatus);
-  useEffect(() => onTrackingStatus(setTracking), []);
 
   useFocusEffect(useCallback(() => {
     AxiosServices.request('/nurse/get-nurse', 'GET').then((r) => setPhoto(r?.data?.profile?.image ?? null)).catch(() => { });
@@ -76,17 +73,6 @@ export default function Home() {
       >
         {/* Today's attendance: shown only while it is still to mark (7-9 AM). After 9 AM a missed mark comes as a notification, not a card. */}
         <AttendanceCard hidePresent />
-
-        {/* Location refused: the family can't follow her on the way. Asks again, or opens the phone's settings. */}
-        {tracking === 'denied' && (
-          <Card tone="warning" gap={12}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12 }}>
-              <Icon name="map-pin" size={24} color={M.onWarningContainer} />
-              <Text style={[T.bodyLarge, { flex: 1, color: M.onWarningContainer }]}>{"Location is off. Families can't see you on the way."}</Text>
-            </View>
-            <Button kind="outline" icon="navigate" title="Allow location" onPress={allowLocation} />
-          </Card>
-        )}
 
         {/* Today's schedule */}
         <View style={{ rowGap: 12 }}>

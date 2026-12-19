@@ -20,24 +20,6 @@ const MAX_ZOOM = 17;
 const GLIDE_MS = 1000; // her marker slides to each new position in this time
 const FONT = "Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif"; // single quotes inside: it goes in style="..."
 const HOUSE = 'M224 120v96a8 8 0 0 1-8 8h-56a8 8 0 0 1-8-8v-52a4 4 0 0 0-4-4h-40a4 4 0 0 0-4 4v52a8 8 0 0 1-8 8H40a8 8 0 0 1-8-8v-96a16 16 0 0 1 4.69-11.31l80-80a16 16 0 0 1 22.62 0l80 80A16 16 0 0 1 224 120';
-// The same soft map as on the phone: grey roads on a light ground, no places.
-const STYLE = [
-    { elementType: 'geometry', stylers: [{ color: '#F4F5F8' }] },
-    { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
-    { elementType: 'labels.text.fill', stylers: [{ color: '#737887' }] },
-    { elementType: 'labels.text.stroke', stylers: [{ color: '#FFFFFF' }] },
-    { featureType: 'poi', stylers: [{ visibility: 'off' }] },
-    { featureType: 'transit', stylers: [{ visibility: 'off' }] },
-    { featureType: 'administrative.land_parcel', stylers: [{ visibility: 'off' }] },
-    { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#FFFFFF' }] },
-    { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#E1E4EA' }] },
-    { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#FAFAFC' }] },
-    { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#E6E8EE' }] },
-    { featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{ color: '#D6D9E1' }] },
-    { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#D8E3EE' }] },
-    { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#EEF1EC' }] },
-];
-
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const svg = (d, size, color) => `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="${color}" style="display:block"><path d="${d}"/></svg>`;
 const SHADOW = 'box-shadow:0 2px 6px rgba(0,0,0,.2)';
@@ -127,7 +109,7 @@ export default function VisitMap({ me, heading = 0, home, address, path, oldPath
         loadGoogle().then((google) => {
             if (gone || !box.current) return;
             const map = new google.maps.Map(box.current, { center: { lat: 12.9716, lng: 77.5946 }, zoom: 12, disableDefaultUI: true, clickableIcons: false,
-                gestureHandling: 'greedy', styles: STYLE, maxZoom: 20 });
+                gestureHandling: 'greedy', maxZoom: 20 });
             map.addListener('dragstart', () => { follow.current = false; });
             const Mark = markerClass(google);
             g.current = {

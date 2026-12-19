@@ -2,7 +2,7 @@ import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
 import Toast from 'react-native-toast-message';
 
-import { router, Stack, usePathname } from 'expo-router';
+import { router, Stack, usePathname, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from 'react-native';
@@ -14,6 +14,7 @@ import { NotificationProvider } from '../context/notificationcontext';
 
 import { useBackButton } from '../components/BackButton';
 import { Icon } from '../components/Icon';
+import LocationGate from '../components/LocationGate';
 import { MapHost } from '../components/MapHost';
 import { APP_MAX, M } from '../components/ui';
 import NetworkModal from './../components/modals/network';
@@ -66,6 +67,8 @@ export function ErrorBoundary({ error, retry }) {
   );
 }
 
+const SIGNED_IN = ['(tabs)', '(settings)', '(others)'];
+
 export default function RootLayout() {
   const [loaded] = useFonts({
     // Roboto (Material 3), under the font names the screens use (components/ui.jsx).
@@ -78,6 +81,7 @@ export default function RootLayout() {
   useBackButton(); // Android Back: screens, then Home, then "press again to exit" (components/BackButton.js)
   const path = usePathname();
   useEffect(() => { setErrorScreen(path); }, [path]); // sent with an error, so we know where it happened
+  const signedIn = SIGNED_IN.includes(useSegments()[0]); // past sign-in and the access check
 
   // Every start shows the splash screen; it then opens Login, or the app when the nurse is signed in.
   useEffect(() => {
@@ -113,6 +117,7 @@ export default function RootLayout() {
                 <Stack.Screen name='(others)' />
               </Stack>
               </MapHost>
+              <LocationGate active={signedIn} />
               <NetworkModal />
               <StatusBar style="dark" />
             </NotificationProvider>

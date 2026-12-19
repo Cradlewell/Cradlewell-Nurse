@@ -20,24 +20,6 @@ const MAX_ZOOM = 17;
 const shadow = { elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } };
 const BUBBLE_H = 40; // the bubble's height with its point and gap, so her icon can sit in the middle of the marker
 
-// Soft grey roads on a light ground, no places: the route and the markers stand out.
-const MAP_STYLE = [
-    { elementType: 'geometry', stylers: [{ color: '#F4F5F8' }] },
-    { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
-    { elementType: 'labels.text.fill', stylers: [{ color: '#737887' }] },
-    { elementType: 'labels.text.stroke', stylers: [{ color: '#FFFFFF' }] },
-    { featureType: 'poi', stylers: [{ visibility: 'off' }] },
-    { featureType: 'transit', stylers: [{ visibility: 'off' }] },
-    { featureType: 'administrative.land_parcel', stylers: [{ visibility: 'off' }] },
-    { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#FFFFFF' }] },
-    { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#E1E4EA' }] },
-    { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#FAFAFC' }] },
-    { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#E6E8EE' }] },
-    { featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{ color: '#D6D9E1' }] },
-    { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#D8E3EE' }] },
-    { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#EEF1EC' }] },
-];
-
 // True for a moment after key changes: Android draws a custom marker as a picture, so it is redrawn only then.
 function useRedraw(key) {
     const [seen, setSeen] = useState(key);
@@ -156,7 +138,7 @@ export default function VisitMap({ me, heading, home, address, path, oldPath, la
 
     return (
         <View style={{ flex: 1, backgroundColor: M.surfaceContainer }}>
-            <MapView ref={map} provider={PROVIDER_GOOGLE} style={{ flex: 1 }} customMapStyle={MAP_STYLE}
+            <MapView ref={map} provider={PROVIDER_GOOGLE} style={{ flex: 1 }}
                 showsUserLocation={false} showsMyLocationButton={false} showsPointsOfInterest={false} showsBuildings={false} showsTraffic={false}
                 showsCompass={false} toolbarEnabled={false} rotateEnabled={false} pitchEnabled={false}
                 onPanDrag={stopFollowing} onTouchStart={stopFollowing}
