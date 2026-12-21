@@ -144,8 +144,12 @@ sudo ufw status      # if active, it should allow only OpenSSH and 'Nginx Full'
 ## 10. The nurse app on phones
 
 The app takes its settings from EAS environment variables (production): `EXPO_PUBLIC_CRADLEWELL_URL=https://nurse.cradlewell.com`,
-`EXPO_PUBLIC_URL=https://prod.cradlewell.com` and the Google Maps keys. Build with `npx eas-cli build -p android --profile production`
+`EXPO_PUBLIC_URL=https://nurse.cradlewell.com` and the Google Maps keys. Build with `npx eas-cli build -p android --profile production`
 and publish it on Google Play as `com.cradlewell.nurse`.
+
+Both addresses are the nurse server: sign-in, profile and documents moved there from the old sign-in server
+(prod.cradlewell.com). Update the nurse server on the live machine before building with this setting, or nurses cannot
+sign in. After installing the new version, each nurse signs in once more.
 
 ## Updating later
 
