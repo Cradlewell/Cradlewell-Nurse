@@ -63,12 +63,12 @@ const parse = (s) => { try { return s ? JSON.parse(s) : null; } catch { return n
 const SCHEMA = [
   // One per mobile number that signed in. nurse_id: her Cradlewell nurse, once known. status: new (no profile yet) |
   // pending (profile sent, waiting for the care team) | approved | rejected (note says why). profile_json: her details
-  // (fields below); aadhaar: encrypted. source_id: her id on the old sign-in server, for the copy from there.
+  // (fields below); aadhaar: encrypted.
   // applied_change: the last approved profile change saved to her profile (so saving it twice does nothing).
   `CREATE TABLE IF NOT EXISTS nurse_accounts (
     id INT AUTO_INCREMENT PRIMARY KEY, phone CHAR(10) NOT NULL UNIQUE, nurse_id VARCHAR(20) NULL UNIQUE,
     status VARCHAR(10) NOT NULL DEFAULT 'new', profile_json TEXT NULL, aadhaar VARCHAR(200) NULL, note VARCHAR(200) NULL,
-    source_id VARCHAR(64) NULL UNIQUE, applied_change INT NULL, created_at DATETIME NOT NULL, submitted_at DATETIME NULL,
+    applied_change INT NULL, created_at DATETIME NOT NULL, submitted_at DATETIME NULL,
     decided_at DATETIME NULL)`,
   // Her photo (kind photo) and documents (kind document), as files in FILES (disk), served at path.
   `CREATE TABLE IF NOT EXISTS nurse_account_files (
@@ -86,6 +86,9 @@ const SCHEMA = [
 ];
 export async function signinSetup() {
   for (const sql of SCHEMA) await db().query(sql);
+  // source_id (an unused id from the old sign-in server, never filled) is gone: drop it where an older table has it.
+  const [[old]] = await db().query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'nurse_accounts' AND column_name = 'source_id'");
+  if (old.n) await db().query('ALTER TABLE nurse_accounts DROP COLUMN source_id');
   await db().query('DELETE FROM nurse_sessions WHERE expires_at < NOW()');
   await mkdir(FILES, { recursive: true });
 }
