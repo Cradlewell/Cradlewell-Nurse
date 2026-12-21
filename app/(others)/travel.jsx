@@ -177,7 +177,7 @@ export default function Travel() {
                 if (!perm.granted) return Toast.show({ type: 'error', text1: 'Camera not allowed', text2: 'Allow the camera for this app in your phone settings, or choose from the gallery.' });
             }
             const pick = camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
-            const r = await pick({ mediaTypes: ['images'], quality: 0.6, base64: true });
+            const r = await pick({ mediaTypes: ['images'], quality: 0.8, base64: true });
             if (r.canceled || !r.assets?.[0]) return;
             const a = r.assets[0];
             setBusy(replace ?? `${date}|new`);

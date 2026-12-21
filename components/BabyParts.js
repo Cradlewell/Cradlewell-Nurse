@@ -2,7 +2,9 @@
 // hands and legs can crawl while she moves. The body keeps the sleeves; each limb swings from its shoulder or hip.
 // Opposite hand and leg step together (gait A, then B half a step later): a limb lifts while it swings forward, then
 // pushes back on the ground. Used by VisitMap.jsx (phone) and VisitMap.web.jsx (browser).
-export const BABY_W = 73, BABY_H = 58; // the picture's own size
+// Sizes and positions here are in the picture's own pixels (73 x 58); the files are 4 times larger (292 x 232), enlarged
+// smoothly once, so the baby stays sharp on a phone screen (3 screen pixels to a point) instead of being stretched there.
+export const BABY_W = 73, BABY_H = 58;
 export const CRAWL_MS = 800; // one crawl step: both pairs of limbs once
 const SWING_DEG = 8; // how far a limb swings each way
 const LIFT = 2.5; // how high a limb lifts while it swings forward (picture pixels)

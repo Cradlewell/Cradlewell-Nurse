@@ -378,10 +378,10 @@ export async function uploadBill(nurseId, body, t) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > t.date) throw fail(400, 'Choose a day up to today.');
   if (date < addDays(t.date, -(UPLOAD_DAYS - 1))) throw fail(400, `Bills can be uploaded for the last ${UPLOAD_DAYS} days only.`);
   const f = decode(body?.file, ['jpg', 'png', 'webp'], 8, 'photo');
-  // Turned upright (phone cameras store the turn separately) and made smaller: about 200 KB a bill to keep.
+  // Turned upright (phone cameras store the turn separately) and kept sharp: at most 2048 px, about 400 KB a bill.
   let photo;
   try {
-    photo = await sharp(f.data).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+    photo = await sharp(f.data).rotate().resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer();
   } catch { throw fail(400, 'This photo could not be opened. Please take it again.'); }
   const hash = createHash('sha256').update(photo).digest('hex');
   const [[same]] = await db().query('SELECT id, nurse_id, date FROM nurse_travel_bills WHERE photo_hash = ?', [hash]);
@@ -628,7 +628,7 @@ export async function travelReminderPass(t) {
 
 // ---- requests ----------------------------------------------------------------------------------------------------------
 // What a request can be about (the app shows the same list; 'other' asks her what it is).
-export const REQUEST_TYPES = { date: 'Bill dated a different day', nobill: 'Travelled without a bill', amount: 'Amount read is wrong',
+const REQUEST_TYPES = { date: 'Bill dated a different day', nobill: 'Travelled without a bill', amount: 'Amount read is wrong',
   unread: 'Bill could not be read', limit: 'Allow more than the limit', other: 'Other' };
 const requestOut = (r) => ({ id: r.id, date: r.date, type: r.type, label: r.type === 'other' ? r.other : REQUEST_TYPES[r.type] ?? r.type,
   other: r.other ?? null, details: r.details, amount: money(r.amount), status: r.status, reply: r.reply ?? null,
@@ -654,7 +654,7 @@ export async function sendRequest(nurseId, body, t) {
   if (body?.file) {
     const f = decode(body.file, ['jpg', 'png', 'webp'], 8, 'photo');
     try {
-      photo = await sharp(f.data).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+      photo = await sharp(f.data).rotate().resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer();
     } catch { throw fail(400, 'This photo could not be opened. Please take it again.'); }
   }
   if (!photo && !PHOTO_OPTIONAL.includes(type)) throw fail(400, 'Add a photo of the bill.');
