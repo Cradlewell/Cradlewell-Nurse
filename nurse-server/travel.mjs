@@ -2,7 +2,8 @@
 // Cradlewell admin checks it on /admin (approve with the right amount, or send the photo back with a note), and marks
 // each nurse's week paid. Weeks run Monday to Sunday.
 // Bill status: draft (uploaded, she has not submitted the day yet; admin does not see it) | pending (submitted, waiting
-// for admin) | approved | returned (she uploads it again) | paid.
+// for admin: over the limit or not read) | approved (by admin, or at once on submit when read well) | returned (she
+// uploads it again) | paid.
 // OCR also reads the date printed on the bill, so she and admin see when it is not the day she chose.
 // OCR state: waiting | done | failed (failed: admin types the amount).
 // Checks: the same photo cannot be uploaded twice (any nurse); a different photo of a bill already uploaded (same amount,
@@ -109,8 +110,12 @@ const NOT_MONEY_AFTER = /^\s*(km|kms|kilo|mins?\b|minutes|hrs?\b|hours|x\b|nos?\
 const COUNT_BEFORE = /(adults?|child(ren)?|pax|qty|nos?\.?|passengers?|persons?|seats?|stops?|\bx|no\s*of\s*\w+)\s*[:.-]?\s*$/i;
 const DATE_TIME = /\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?/gi;
 const rupees = (s) => { const n = Number(String(s).replace(/,/g, '')); return n > 0 && n <= MAX_AMOUNT ? paise(n) : null; };
-// OCR reads 0 as the letter O next to digits: "2O.OO" is 20.00.
-const fixDigits = (l) => { for (let x = ''; x !== l;) { x = l; l = l.replace(/(?<=\d|\d[.,])[Oo]|[Oo](?=\d)/, '0'); } return l; };
+// OCR reads 0 as the letter O next to digits: "2O.OO" is 20.00. It reads ₹ as %, ¥, ®, € or £, sometimes with a stray
+// i, l or | after it ("Total: ¥i10.00", "1x%10.00" on a BMTC ticket): those right before a number are ₹.
+const fixDigits = (l) => {
+  for (let x = ''; x !== l;) { x = l; l = l.replace(/(?<=\d|\d[.,])[Oo]|[Oo](?=\d)/, '0'); }
+  return l.replace(/(?<!\d\s?)[%¥®€£]\s?[il|]?(?=\d)/g, '₹'); // not "GST 18% 12.50"
+};
 // The numbers on a line that can be money: [{ n, dec (written with paise) }].
 const moneyNums = (line) => [...line.matchAll(NUM)].filter((m) => !NOT_MONEY_AFTER.test(line.slice(m.index + m[0].length)) && !COUNT_BEFORE.test(line.slice(0, m.index)))
   .map((m) => ({ n: rupees(m[2] ? `${m[1]}.${m[2]}` : m[1]), dec: m[2] ? 1 : 0 })).filter((x) => x.n != null);
@@ -219,18 +224,22 @@ const getWorker = () => (worker ??= createWorker('eng', 1, { cachePath: OCR_DIR 
 
 // Reads one bill photo three ways and lets them vote: the amount with the highest total score, the date most passes read.
 // All passes: grey, a dark-mode screenshot turned to dark text on white, a small image enlarged (Tesseract misses small
-// text), contrast stretched. Then: sharpened as a page; black and white (faded thermal bus tickets); sharpened, read as
-// scattered text (app screenshots). near: the day she chose, for dates without a year.
+// text), contrast stretched. Then: sharpened as a page; black and white (faded thermal bus tickets), from the red channel
+// so the pink BMTC marks and red seal printed over the text turn white; sharpened, read as scattered text (app
+// screenshots). near: the day she chose, for dates without a year.
 // { amount, date, text (of the pass that agrees best), passes: [{ name, amount, date, text }] }.
 export async function readBill(photo, near) {
-  let base = sharp(photo).rotate().greyscale();
   const meta = await sharp(photo).metadata();
-  if ((await base.clone().stats()).channels[0].mean < 110) base = base.negate({ alpha: false });
-  if ((meta.width ?? 0) < 1500) base = base.resize({ width: Math.min(2000, (meta.width ?? 1000) * 2) });
-  base = base.normalise();
+  const prepare = async (img) => {
+    if ((await img.clone().stats()).channels[0].mean < 110) img = img.negate({ alpha: false });
+    if ((meta.width ?? 0) < 1500) img = img.resize({ width: Math.min(2000, (meta.width ?? 1000) * 2) });
+    return img.normalise();
+  };
+  const base = await prepare(sharp(photo).rotate().greyscale());
+  const red = await prepare(sharp(photo).rotate().extractChannel('red'));
   const w = await getWorker();
   const passes = [];
-  for (const [name, img, psm] of [['page', base.clone().sharpen(), '3'], ['black and white', base.clone().threshold(150), '6'], ['scattered', base.clone().sharpen(), '11']]) {
+  for (const [name, img, psm] of [['page', base.clone().sharpen(), '3'], ['black and white', red.threshold(150), '6'], ['scattered', base.clone().sharpen(), '11']]) {
     const png = await img.png().toBuffer();
     let text;
     try {
@@ -458,7 +467,9 @@ export async function removeBill(nurseId, body) {
   return { ok: true };
 }
 
-// POST { date }: she submits that day's draft bills; admin now sees them to check. { submitted: n }.
+// POST { date }: she submits that day's draft bills. A bill read well (its date is the day, an amount found, not a copy,
+// within the limit for one bill) is approved at once with the amount read: it never waits in admin's approvals. The others
+// (over the limit, or not read: NURSE_OCR=0) wait for admin. { submitted: n, approved: n }.
 export async function submitDay(nurseId, body, t) {
   const date = String(body?.date ?? '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > t.date) throw fail(400, 'Choose a day up to today.');
@@ -466,9 +477,12 @@ export async function submitDay(nurseId, body, t) {
   const [[copy]] = await db().query(`SELECT c.date FROM nurse_travel_bills b JOIN nurse_travel_bills c ON c.id = b.copy_of
     WHERE b.nurse_id = ? AND b.date = ? AND b.status = 'draft' ORDER BY b.id LIMIT 1`, [nurseId, date]);
   if (copy) throw fail(409, `A bill of this day is the same as one already uploaded${copy.date === date ? ' for this day' : ` for ${dayText(copy.date)}`}. Remove it, then submit.`);
+  const [ok] = await db().query(`UPDATE nurse_travel_bills SET status = 'approved', amount = ocr_amount, note = NULL, uploaded_at = NOW(), decided_at = NOW()
+    WHERE nurse_id = ? AND date = ? AND status = 'draft' AND ocr_state = 'done' AND ocr_amount IS NOT NULL AND ocr_date = date
+    AND copy_of IS NULL AND (? <= 0 OR ocr_amount <= ?)`, [nurseId, date, LIMITS.bill, LIMITS.bill]);
   const [r] = await db().query("UPDATE nurse_travel_bills SET status = 'pending', uploaded_at = NOW() WHERE nurse_id = ? AND date = ? AND status = 'draft'", [nurseId, date]);
-  if (!r.affectedRows) throw fail(409, 'Upload a bill photo for this day first.');
-  return { submitted: r.affectedRows };
+  if (!ok.affectedRows && !r.affectedRows) throw fail(409, 'Upload a bill photo for this day first.');
+  return { submitted: ok.affectedRows + r.affectedRows, approved: ok.affectedRows };
 }
 
 // A bill photo: hers only (nurseId), or any for admin (no nurseId).

@@ -1,7 +1,8 @@
 // Travel allowance: every day she uploads her bill photos, at most 10 a day.
 // She picks the day, uploads the photos, checks what the nurse server read from them (Tesseract: the amount and the
-// date printed on the bill) and the day's total, then submits the day. Cradlewell admin checks it, approves it or sends a
-// bill back with a reason, and pays each week (Monday to Sunday). She can upload for today and the 6 days before.
+// date printed on the bill) and the day's total, then submits the day. A bill read well (its date matches, an amount was
+// read, within the limit) is approved at once; Cradlewell admin checks the others, approves them or sends a bill back
+// with a reason, and pays each week (Monday to Sunday). She can upload for today and the 6 days before.
 // Request (next to Submit, until the day is submitted) opens travel-request: she asks admin about the day's travel; the answers show here.
 import dayjs from 'dayjs';
 import * as ImagePicker from 'expo-image-picker';
@@ -260,8 +261,11 @@ export default function Travel() {
         if (!(await ask({ title: warn.length ? 'Check before you submit' : 'Submit these bills?', text: check.join('\n'), ok: 'Yes, submit', cancel: 'Go back', icon: warn.length ? 'warning' : 'send' }))) return;
         setSending(true);
         try {
-            await submitTravelDay(shown);
-            Toast.show({ type: 'success', text1: 'Bills submitted', text2: 'They will be checked and paid with the week.' });
+            const { submitted = 0, approved = 0 } = await submitTravelDay(shown);
+            const waiting = submitted - approved;
+            Toast.show(waiting
+                ? { type: 'success', text1: 'Bills submitted', text2: approved ? `${approved} added, ${waiting} will be checked. Paid with the week.` : 'They will be checked and paid with the week.' }
+                : { type: 'success', text1: 'Bills added', text2: 'Added to your week. Paid with the week.' });
             await load();
         } catch (e) {
             Toast.show({ type: 'error', text1: 'Not submitted', text2: e.message });

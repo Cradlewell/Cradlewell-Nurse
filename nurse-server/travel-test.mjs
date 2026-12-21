@@ -34,6 +34,8 @@ assert.equal(billAmount('BMTC\nTicket No: 14523\nDate: 06/12/2026 Time: 08:07\nA
 assert.equal(billAmount('BMTC\nFare 25 Adult 1\nTkt No 04521'), 25); assert.equal(billAmount('TOTAL FARE\n45.00'), 45);
 assert.equal(billAmount('FARE: 2O.OO'), 20); assert.equal(billAmount('KSRTC\nAdult: 2 Child: 1\nFare 15.00 x 2\nTotal Rs 30'), 30);
 assert.equal(billAmount('No Of Stops 12\nFare 15'), 15); ok('amount: bus tickets');
+assert.equal(billAmount('AD: 1x%10.00 = %10.00\nj - Total: ¥i10.00 (UPI) x\nfp mOrdinavy KABAPGQR4 3498) o&'), 10);
+assert.equal(billAmount('GST 18% 12.50\nTotal 150.00'), 150); ok('amount: BMTC ticket where ₹ was read as % or ¥i; a percent is not ₹');
 assert.equal(billAmount(UBER), 41.04); assert.equal(billAmount(RAPIDO), 104); ok('amount: cab app screenshots where ₹ was misread');
 assert.equal(billDate(UBER, '2026-12-17'), '2026-12-05'); assert.equal(billDate(RAPIDO, '2026-12-17'), '2026-11-22'); ok('date: "5 Dec" without a year takes it from the day chosen');
 // A KSRTC ticket's faded "09/12/25" read as "09/12/55": the year is put right from lookalike digits.
@@ -160,7 +162,8 @@ try {
   const blocked = await call('/api/app/nurse/travel/submit', { method: 'POST', token, body: { date: '2030-03-10' } });
   assert.equal(blocked.status, 409); assert.match(blocked.error, /same as one already uploaded for Wed, 13 Mar 2030\. Remove it/); ok('a day with a copied bill cannot be submitted');
   await db().query('UPDATE nurse_travel_bills SET copy_of = NULL WHERE id = ?', [big.bill.id]);
-  assert.equal((await call('/api/app/nurse/travel/submit', { method: 'POST', token, body: { date: '2030-03-10' } })).submitted, 1); ok('no copy: the day submits (over the limit is allowed)');
+  const bigDay = await call('/api/app/nurse/travel/submit', { method: 'POST', token, body: { date: '2030-03-10' } });
+  assert.equal(bigDay.submitted, 1); assert.equal(bigDay.approved, 0); ok('no copy: the day submits; over the limit it waits for admin');
 
   const file = await bill(['Total 50']);
   let n = 0;
@@ -187,10 +190,17 @@ try {
   let w = await call('/api/admin/travel?week=2030-03-13', { cookie });
   assert.equal(w.nurses.find((x) => x.nurseId === p.id), undefined); ok('admin: drafts are not shown');
   assert.equal((await call('/api/app/nurse/travel/submit', { method: 'POST', token, body: { date: '2030-03-11' } })).status, 409); ok('submit: a day with no bills is refused');
-  assert.equal((await call('/api/app/nurse/travel/submit', { method: 'POST', token, body: { date: '2030-03-13' } })).submitted, 2); ok('she submits the day: 2 bills');
+  const sent = await call('/api/app/nurse/travel/submit', { method: 'POST', token, body: { date: '2030-03-13' } });
+  assert.equal(sent.submitted, 2); assert.equal(sent.approved, 2); ok('she submits the day: 2 bills read well, approved at once');
+  const auto = (await call('/api/app/nurse/travel', { token })).bills.filter((b) => b.date === '2030-03-13');
+  assert.deepEqual(auto.map((b) => `${b.status} ${b.amount}`).sort(), ['approved 160', 'approved 45']); ok('she sees them approved with the amounts read');
+  w = await call('/api/admin/travel?week=2030-03-13', { cookie });
+  assert.equal(w.nurses.find((x) => x.nurseId === p.id).waiting, 0); ok('admin: nothing to approve for them');
   assert.equal((await call('/api/app/nurse/travel/submit', { method: 'POST', token, body: { date: '2030-03-13' } })).status, 409); ok('submit twice: nothing left');
 
-  // Admin: the week, approve one (amount corrected), send one back.
+  // Admin: bills that wait for admin (over the limit, or not read), set here on the two bills: approve one (amount
+  // corrected), send one back.
+  await db().query("UPDATE nurse_travel_bills SET status = 'pending', amount = NULL, decided_at = NULL WHERE id IN (?)", [[to.bill.id, back.bill.id]]);
   w = await call('/api/admin/travel?week=2030-03-13', { cookie });
   assert.equal(w.week, '2030-03-11'); const mine = w.nurses.find((x) => x.nurseId === p.id);
   assert.equal(mine.bills.length, 2); assert.equal(mine.waiting, 2); assert.match(mine.bills[0].readText, /Fare/); ok('admin: the submitted bills and the text read');
@@ -230,7 +240,7 @@ try {
   const copyLater = await up({ date: '2030-03-13', file: await bill(['', ...LATER]), replace: back.bill.id });
   assert.equal(copyLater.status, 409); assert.match(copyLater.error, /same bill as one you uploaded for Wed, 13 Mar 2030/); ok('a new photo that copies a newer bill: refused');
   assert.equal((await call('/api/app/nurse/travel/delete', { method: 'POST', token, body: { id: later.bill.id } })).ok, true);
-  const again = await up({ date: '2030-03-13', file: await bill(['Metro Rail', 'Date: 13/03/2030', 'Total Rs 45']), replace: back.bill.id });
+  const again = await up({ date: '2030-03-13', file: await bill(['Metro Rail', 'Date: 13/03/2030', 'Total Rs 545']), replace: back.bill.id }); // over the limit: waits for admin
   assert.equal(again.bill.id, back.bill.id); assert.equal(again.bill.status, 'draft'); assert.equal(again.bill.note, null); assert.equal(again.bill.copyOf, null); ok('a new photo for the bill sent back: same bill, a draft again');
   await call('/api/app/nurse/travel/submit', { method: 'POST', token, body: { date: '2030-03-13' } });
   const lockedNew = await up({ date: '2030-03-13', file: await bill(['Metro Rail', 'Date: 13/03/2030', 'Total Rs 46']), replace: back.bill.id });
