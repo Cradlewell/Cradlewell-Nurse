@@ -43,9 +43,10 @@
 // Cradlewell dashboard shows in the nurse app within seconds.
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { db, setup, now, mobile10, inboxList, inboxRead, clientIp, deviceKey, nurseKey, nurseToken, nurseClaim, nurseTokenValid, fail } from './lib.mjs';
 import { nurseVisits, nurseMonth, verifyPin, unlockPin, alertPass, validPushToken, testPushes } from './visits.mjs';
 import { attendanceMonth, markAttendance, absentPass, startAttendance, myLeaves, applyLeave, allLeaveRequests, decideLeave, cancelLeave, syncLeaves, attendanceReminderPass, finishApprovals, weeklyOff, takenLeave, setAttendance } from './attendance.mjs';
@@ -507,6 +508,31 @@ async function readJson(req, max = 64 * 1024) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw fail(400, 'Request body must be JSON.'); }
 }
 
+// The nurse app in a browser: the web build (npx expo export -p web, in ../dist) at this server's own address, so
+// https://nurse.cradlewell.com opens the app like the phone does. Its files as they are; any other page address
+// (/travel, /settings, ...) gets index.html, and the app shows that screen. Without a build: the start page below.
+const WEB = resolve(process.env.NURSE_WEB_DIR || fileURLToPath(new URL('../dist', import.meta.url)));
+const webBuilt = () => existsSync(join(WEB, 'index.html'));
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+  '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.map': 'application/json' };
+async function sendApp(res, pathname) {
+  if (!webBuilt()) return false;
+  let file;
+  try { file = resolve(WEB, `.${decodeURIComponent(pathname)}`); } catch { return false; }
+  if (file !== WEB && !file.startsWith(WEB + sep)) return false; // nothing outside the build
+  const page = !extname(file) || file === WEB;
+  if (page) file = join(WEB, 'index.html');
+  let data;
+  try { data = await readFile(file); } catch { return false; }
+  res.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff',
+    // index.html always fresh (it names the new files after an update); the named files never change.
+    'Cache-Control': page ? 'no-cache' : pathname.startsWith('/_expo/static/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+    ...(page && { 'X-Frame-Options': 'DENY' }) });
+  res.end(data);
+  return true;
+}
+
 // A mistake in one request is logged and never stops the server (a restart would also clear the in-memory limits).
 process.on('unhandledRejection', (e) => console.error('Unhandled error:', e));
 const server = createServer(async (req, res) => {
@@ -545,8 +571,8 @@ const server = createServer(async (req, res) => {
     return res.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${privacy ? 'Privacy Policy' : 'Terms & Conditions'} · Cradlewell Nurse</title><link rel="icon" type="image/png" href="/favicon.png">
 <body style="margin:0;font-family:system-ui,sans-serif;background:#F8FAFD;color:#1A2230;line-height:1.55"><main style="max-width:760px;margin:0 auto;padding:32px 20px 48px">${privacy ? POLICIES.PRIVACY_POLICY : POLICIES.TERMS}</main></body></html>`);
   }
-  // Start page: shows the server is running and links to the leave page.
-  if (req.method === 'GET' && url.pathname === '/') {
+  // Start page (only while the app has no web build; then also at /server): shows the server is running.
+  if (req.method === 'GET' && (url.pathname === '/server' || (url.pathname === '/' && !webBuilt()))) {
     const ready = (process.env.NURSE_ADMIN_PASSWORD ?? '').length >= 8;
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' });
     return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cradlewell Nurse server</title><link rel="icon" type="image/png" href="/favicon.png">
@@ -575,7 +601,10 @@ ${ready ? '<a href="/admin" style="display:block;text-align:center;background:#3
   // Sign-in, profile and documents, at the old sign-in server's addresses (signin.mjs).
   if (await nurseRoute(req, res, url)) return;
   const handler = routes[`${req.method} ${url.pathname}`];
-  if (!handler) return send(404, { error: 'Not found.' });
+  if (!handler) {
+    const app = (req.method === 'GET' || req.method === 'HEAD') && !/^\/(api|admin|nurse|nurse-files)(\/|$)/.test(url.pathname) && await sendApp(res, url.pathname);
+    return app || send(404, { error: 'Not found.' });
+  }
   let bigDone = null;
   try {
     const key = `${req.method} ${url.pathname}`;

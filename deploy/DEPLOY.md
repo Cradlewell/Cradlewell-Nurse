@@ -137,7 +137,7 @@ sudo ufw status      # if active, it should allow only OpenSSH and 'Nginx Full'
 
 ## 9. Check
 
-- `https://nurse.cradlewell.com` shows "Cradlewell Nurse server · Running".
+- `https://nurse.cradlewell.com/server` shows "Cradlewell Nurse server · Running".
 - `https://admin.cradlewell.com/admin`: sign in, open **Nurse app → Attendance** in the sidebar. The nurse pages show
   without a second sign-in.
 
@@ -151,9 +151,27 @@ Both addresses are the nurse server: sign-in, profile and documents moved there 
 (prod.cradlewell.com). Update the nurse server on the live machine before building with this setting, or nurses cannot
 sign in. After installing the new version, each nurse signs in once more.
 
+## 11. The nurse app in a browser
+
+`https://nurse.cradlewell.com` opens the nurse app itself (like `admin.cradlewell.com` opens the Cradlewell app) once
+its web build is in `/srv/cradlewell-nurse/dist`. Without it, the address shows the "Running" page. That page is always
+at `/server`; `/admin`, `/api/...`, `/privacy` and `/terms` stay as they are.
+
+```bash
+cd /srv/cradlewell-nurse && npm ci
+EXPO_PUBLIC_URL=https://nurse.cradlewell.com EXPO_PUBLIC_CRADLEWELL_URL=https://nurse.cradlewell.com \
+EXPO_PUBLIC_GOOGLE_MAPS_BROWSER_KEY=<the browser Maps key, as on the PC> npx expo export -p web
+pm2 restart cradlewell-nurse
+```
+
+Check: `https://nurse.cradlewell.com` shows "Welcome back · Sign in to your Cradlewell nurse account".
+The browser asks for location there (https), as the app needs it.
+
 ## Updating later
 
 ```bash
 cd /srv/cradlewell-nurse && git pull && (cd nurse-server && npm ci --omit=dev) && pm2 restart cradlewell-nurse
 cd /srv/cradlewell && git pull && npm ci --omit=dev && pm2 restart cradlewell
 ```
+
+After a change to the app itself, build its web version again (the commands in step 11).
