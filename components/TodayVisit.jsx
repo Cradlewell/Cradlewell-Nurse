@@ -1,7 +1,7 @@
 // Home: today's visit card (status, shift, family, date, time, area) with Check in / Check out (the family's PIN).
 // Before the PIN can be entered, the button says when it opens.
 // Client location opens the map inside the app (visit-map) with her way to the family's home:
-// the exact spot when the family saved it in the Cradlewell app, otherwise the address. Shown from 3 hours before the
+// the exact spot when the family saved it in the Cradlewell app, otherwise the address. Shown from 2 hours before the
 // shift starts until she checks in.
 import dayjs from 'dayjs';
 import { router } from 'expo-router';
@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import { backupLabel, Button, Card, Chip, InfoLine, M, shortAddress, T } from './ui';
 import { BlockedNote, CheckTimes, fmtTime, usePinCheck } from './VisitCard';
 
-const MAP_BEFORE_MIN = 180; // the map button shows 3 hours before the shift starts
+const MAP_BEFORE_MIN = 120; // the map button shows 2 hours before the shift starts
 
 // [label, chip tone, chip icon] for the status at the top of the card.
 function status(v) {

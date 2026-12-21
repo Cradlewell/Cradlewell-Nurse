@@ -3,9 +3,10 @@
 //  - location switched off: Android's "Turn on location?" (No thanks / Turn on);
 //  - not allowed: Android's "Allow Cradlewell Nurse to access this device's location?".
 // Yes: the app goes on. No thanks / Don't allow: the app closes; opened again, the same pop-up comes up.
-// Meanwhile the app is dimmed and nothing in it can be tapped. Only when the phone will not show its pop-up any more
+// Meanwhile the phone's pop-up keeps her from using the app. Only when the phone will not show its pop-up any more
 // (she chose "Don't allow" twice) does our own message come up, with Open settings and Cancel.
 // Checked every few seconds and each time the app comes back to the front.
+import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Linking, Modal, Platform, Text, View } from 'react-native';
@@ -42,11 +43,15 @@ async function phonePopup(loc) {
 // Close the app. Android closes itself after a no; an iPhone cannot close an app, and a browser shows our message
 // first (its Cancel leaves the page).
 const canExit = Platform.OS === 'android';
+// Expo Go (testing only): its own "already granted to another Expo experience" box does not work with this check, so the
+// check is off there; the map asks for location when it opens. The installed app always checks.
+const expoGo = Constants.executionEnvironment === 'storeClient';
 const web = Platform.OS === 'web';
 const exit = () => (web ? window.location.replace('about:blank') : BackHandler.exitApp());
 const OK = { state: 'ok' };
 
-export default function LocationGate({ active }) {
+export default function LocationGate({ active: on }) {
+    const active = on && !expoGo;
     const [loc, setLoc] = useState(null); // null: not checked yet (nothing shown)
     const [noPopup, setNoPopup] = useState(false); // the phone has no pop-up for this: our message
     const [refused, setRefused] = useState(false); // browser: Turn on got a no without asking her
@@ -89,7 +94,9 @@ export default function LocationGate({ active }) {
         check();
     };
 
-    const show = active && !!loc && loc.state !== 'ok';
+    // Only our own message: while the phone's pop-up (or Expo Go's) is up, a layer of ours on top would take its taps,
+    // and that pop-up already keeps her from using the app.
+    const show = active && !!loc && loc.state !== 'ok' && noPopup;
     return (
         <Modal animationType="fade" transparent visible={show} onRequestClose={canExit ? exit : () => {}} statusBarTranslucent>
             <View style={{ flex: 1, backgroundColor: 'rgba(14,58,102,0.45)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 }}>
