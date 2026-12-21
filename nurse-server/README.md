@@ -41,6 +41,22 @@ The nurse app finds it through `EXPO_PUBLIC_CRADLEWELL_URL` in the app's `.env` 
 | `PUBLIC_URL` | this server's address on the live server (`https://…`): the admin cookie is then sent over HTTPS only |
 | `TRUST_PROXY` | `1` behind nginx: sign-in limits count each visitor's real address (from `X-Forwarded-For`), not nginx's |
 | `HOST` | `127.0.0.1` on the live server, so only nginx can reach it. Unset: the whole network (phones testing at home) |
+| `MSG91_AUTH_KEY`, `NURSE_MSG91_TEMPLATE_ID` | SMS sign-in codes (4 digits) through MSG91. Without `NURSE_MSG91_TEMPLATE_ID` the family app's `MSG91_TEMPLATE_ID` is used. Before MSG91 is set up, `NURSE_SMS_CONSOLE=1` prints codes in this server's window (testing on this computer only) |
+| `NURSE_SMS_HOURLY_MAX`, `NURSE_SMS_DAILY_MAX` | most sign-in codes sent in all (defaults 100 and 500), so the MSG91 bill cannot be run up |
+| `NURSE_DATA_KEY` | encrypts the Aadhaar numbers this server keeps. Made on first start. **Back it up with the database:** without it the saved Aadhaar numbers cannot be read |
+| `NURSE_FILES_DIR` | where nurses' photos and documents are kept (default `uploads/nurse-files`). Back it up with the database |
+| `NURSE_SUPPORT_PHONE`, `NURSE_SUPPORT_EMAIL` | Help & Support in the app |
+
+## Sign-in, profile and documents (moving off prod.cradlewell.com)
+
+This server also answers the old sign-in server's addresses (`/nurse/login`, `/nurse/verify-otp`, `/nurse/get-nurse`,
+`/nurse/create-nurse-profile`, ... see `signin.mjs`), with nurses' details, photos and documents in MySQL. Pointing the
+app's `EXPO_PUBLIC_URL` at this server is the only change the app needs. Until then nothing uses these addresses, and
+`/api/app/nurse/link` keeps taking sign-ins from the old server as well.
+
+- A mobile number that is a nurse's in the Cradlewell dashboard signs in as that nurse.
+- Any other number is a new nurse: she fills in her profile, and the care team approves it on `/admin` (Nurses, New
+  nurses to approve). She is then added to the Cradlewell nurses.
 
 Going live on the prod.cradlewell.com server: [../deploy/DEPLOY.md](../deploy/DEPLOY.md).
 
@@ -51,3 +67,5 @@ Against a test copy of the database only:
 ```
 MYSQL_DATABASE=cradlewell_test npm test
 ```
+
+Sign-in, profile and documents: `MYSQL_DATABASE=cradlewell_test npm run test:signin`

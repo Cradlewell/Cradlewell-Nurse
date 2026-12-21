@@ -8,6 +8,7 @@
     "test": "node smoke-test.mjs",
     "test:attendance": "node attendance-test.mjs",
     "test:link": "node link-test.mjs",
+    "test:signin": "node signin-test.mjs",
     "test:travel": "node travel-test.mjs",
     "ocr:check": "node ocr-check.mjs"
   },

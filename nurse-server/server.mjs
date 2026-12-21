@@ -35,6 +35,8 @@
 //   GET  /api/app/nurse/travel/request/photo?id   the photo of one of her requests
 //   GET  /api/app/nurse/travel/photo?id            one of her bill photos
 //   POST /api/app/nurse/error   { errors: [...] }  crashes and errors from the live app, also before sign-in (app-errors.mjs)
+// Sign-in (SMS code), profile and documents at the old sign-in server's addresses: /nurse/... and /nurse-files/...
+// (signin.mjs). /api/app/nurse/link takes those sign-ins as well as the old server's.
 // The care team's dashboard /admin (today's attendance and visits, nurses, leave, profile edits and travel bills to approve), after signing in on /admin/login
 // (NURSE_ADMIN_EMAIL and NURSE_ADMIN_PASSWORD).
 // Visits come from the Cradlewell database (nurse_shifts), so a booking, a backup nurse or a date change made in the
@@ -54,6 +56,7 @@ import { listAppErrors, saveAppErrors } from './app-errors.mjs';
 import { trackingState, saveLocation, chatList, chatRead, chatSend, chatSendFile, chatFile, chatEdit, chatDelete, chatPin, chatExpirePass, chatDelivered } from './live.mjs';
 import { travelSetup, myBills, uploadBill, removeBill, submitDay, billPhoto, adminWeek, decideBill, markPaid, ocrPass, travelReminderPass, sendRequest, decideRequest, requestPhoto } from './travel.mjs';
 import { adminOnly, signedIn, rightLogin, sessionCookie, signOutCookie, passOk, frameAncestors, ADMIN_PAGE, LOGIN_PAGE } from './admin.mjs';
+import { signinSetup, nurseRoute, isLocalToken, accountForToken, newNurses, decideNewNurse, lastTestCode } from './signin.mjs';
 
 const PORT = Number(process.env.PORT || 5180);
 const FAVICON = readFileSync(new URL('./favicon.png', import.meta.url));
@@ -200,6 +203,7 @@ async function link(req, body) {
   rateLimit(clientIp(req));
   const token = String(body?.token ?? '');
   if (!token || token.length > 4000) throw fail(400, 'token is required.');
+  if (isLocalToken(token)) return linkLocal(req, token);
   let r;
   try {
     r = await fetch(`${NURSE_BACKEND}/nurse/get-nurse`, { signal: AbortSignal.timeout(10000), headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
@@ -262,12 +266,35 @@ async function link(req, body) {
       throw fail(403, 'Your sign-in has been sent to Cradlewell admin. You can use the app once they confirm it.');
     }
   }
-  const state = approved ? 'approved' : 'pending';
-  await db().query('INSERT INTO nurse_app_links (nurse_id, state, linked_at) VALUES (?,?,NOW()) ON DUPLICATE KEY UPDATE state = VALUES(state), linked_at = NOW()', [n.id, state]);
-  if (state !== 'approved') throw fail(403, 'Your account is waiting for approval. You can use the app once Cradlewell admin approves it.');
+  if (!approved) {
+    await db().query("INSERT INTO nurse_app_links (nurse_id, state, linked_at) VALUES (?,'pending',NOW()) ON DUPLICATE KEY UPDATE state = VALUES(state), linked_at = NOW()", [n.id]);
+    throw fail(403, 'Your account is waiting for approval. You can use the app once Cradlewell admin approves it.');
+  }
+  if (!n.photo && pr.image) copyPhoto(n.id, pr.image); // not awaited: sign-in does not wait for the photo
+  return signedInAs(req, n);
+}
+
+// A sign-in made on this server (signin.mjs, the mobile number proved with an SMS code): her account says which nurse she
+// is and whether the care team approved her.
+async function linkLocal(req, token) {
+  const a = await accountForToken(token);
+  if (!a) throw fail(401, 'Please sign in again.');
+  if (a.status === 'rejected') throw fail(403, `Your profile was not approved${a.note ? ` (${a.note})` : ''}. Please contact Cradlewell admin.`);
+  if (a.status === 'new') throw fail(403, 'Please fill in your profile first.');
+  if (a.status !== 'approved' || !a.nurse_id) throw fail(403, 'Your profile has been sent to Cradlewell admin. You can use the app once they approve it.');
+  const [[n]] = await db().query("SELECT id, name, email, phone, photo, active FROM professionals WHERE id = ? AND kind = 'nurse'", [a.nurse_id]);
+  if (!n) throw fail(404, 'Your Cradlewell nurse record was not found. Please contact Cradlewell admin.');
+  if (!n.active) throw fail(403, 'Your Cradlewell account is not active. Please contact Cradlewell admin.');
+  // Her mobile number was changed in the Cradlewell dashboard: she signs in again with the new one.
+  if (mobile10(n.phone) !== a.phone) throw fail(401, 'Please sign in again.');
+  return signedInAs(req, n);
+}
+
+// Signed in as nurse n: her link is approved and she gets this server's token (24 hours, see lib.mjs).
+async function signedInAs(req, n) {
+  await db().query("INSERT INTO nurse_app_links (nurse_id, state, linked_at) VALUES (?,'approved',NOW()) ON DUPLICATE KEY UPDATE state = VALUES(state), linked_at = NOW()", [n.id]);
   const [[link]] = await db().query('SELECT token_epoch FROM nurse_app_links WHERE nurse_id = ?', [n.id]);
   await startAttendance(n.id, now());
-  if (!n.photo && pr.image) copyPhoto(n.id, pr.image); // not awaited: sign-in does not wait for the photo
   hits.get(clientIp(req))?.pop(); // a sign-in that worked is not a try against the limit
   return { nurse: { nurseId: n.id, name: n.name, token: nurseToken(n.id, tokenKey({ ...n, token_epoch: link.token_epoch })) } };
 }
@@ -421,6 +448,9 @@ const routes = {
   'GET /api/admin/signins': async ({ req }) => { adminOnly(req); return { signins: await waitingSignins() }; },
   'GET /api/admin/app-errors': async ({ req }) => { adminOnly(req); return listAppErrors(); },
   'POST /api/admin/signins/decide': async ({ req, body }) => { adminOnly(req, true); return decideSignin(body); },
+  // New nurses who signed up in the app with an SMS code (signin.mjs), waiting for approval.
+  'GET /api/admin/new-nurses': async ({ req }) => { adminOnly(req); return newNurses(); },
+  'POST /api/admin/new-nurses/decide': async ({ req, body }) => { adminOnly(req, true); return decideNewNurse(body, addNurse); },
   'POST /api/admin/visit-pin/unlock': async ({ req, body }) => { adminOnly(req, true); return unlockPin(body); },
   'GET /api/admin/profile-changes': async ({ req }) => { adminOnly(req); return { changes: await allChanges() }; },
   'POST /api/admin/profile-changes/decide': async ({ req, body }) => { adminOnly(req, true); return decideChange(body, now()); },
@@ -440,6 +470,8 @@ if (process.env.NURSE_PUSH_TEST === '1') {
     return { sent: testPushes.filter((m) => m.to === query.get('to')) };
   };
 }
+// Tests only (NURSE_SMS_TEST=1): the last sign-in code "sent" to a number.
+if (process.env.NURSE_SMS_TEST === '1') routes['GET /api/test/nurse-sms'] = async ({ query }) => ({ code: lastTestCode(query.get('phone')) });
 
 // A photo or document, shown in the page (images, PDF) or downloaded (Word), never run as a page of this site.
 function sendFile(res, { data, type, name }) {
@@ -498,7 +530,7 @@ const server = createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   }
   // The Cradlewell logo for the browser tab.
@@ -540,6 +572,8 @@ ${ready ? '<a href="/admin" style="display:block;text-align:center;background:#3
     if (url.pathname === '/admin/login') return inside ? go('/admin') : page(LOGIN_PAGE);
     return inside ? page(ADMIN_PAGE) : go('/admin/login');
   }
+  // Sign-in, profile and documents, at the old sign-in server's addresses (signin.mjs).
+  if (await nurseRoute(req, res, url)) return;
   const handler = routes[`${req.method} ${url.pathname}`];
   if (!handler) return send(404, { error: 'Not found.' });
   let bigDone = null;
@@ -558,6 +592,7 @@ ${ready ? '<a href="/admin" style="display:block;text-align:center;background:#3
 });
 
 await setup();
+await signinSetup();
 await travelSetup();
 ocrPass().catch((e) => console.log('Bill reading failed:', e.message)); // bills left waiting by a restart; not awaited
 await finishApprovals();

@@ -58,7 +58,8 @@ const KINDS = [
   ['doc', 'application/msword', (b) => b.subarray(0, 8).toString('hex') === 'd0cf11e0a1b11ae1'],
 ];
 export function decode(file, allowed, maxMb, what) {
-  const data = Buffer.from(String(file?.data ?? ''), 'base64');
+  // base64 from the app's JSON, or the bytes of a form upload (signin.mjs)
+  const data = Buffer.isBuffer(file?.data) ? file.data : Buffer.from(String(file?.data ?? ''), 'base64');
   if (!data.length) throw fail(400, `The ${what} is empty.`);
   if (data.length > maxMb * 1024 * 1024) throw fail(413, `The ${what} must be under ${maxMb} MB.`);
   const kind = KINDS.find(([ext, , is]) => allowed.includes(ext) && is(data));
@@ -68,8 +69,9 @@ export function decode(file, allowed, maxMb, what) {
 }
 
 const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
-// Older rows too: only a "/..." path or a link on the sign-in server, anything else dropped.
-const backend = (p) => (onBackend(String(p ?? '')) ? (/^https?:\/\//.test(p) ? p : NURSE_BACKEND + p) : null);
+// Older rows too: only a "/..." path or a link on the sign-in server, anything else dropped. Her photo and documents
+// kept by this server (signin.mjs, "/nurse-files/...") open from this server itself.
+const backend = (p) => (!onBackend(String(p ?? '')) ? null : /^https?:\/\//.test(p) ? p : p.startsWith('/nurse-files/') ? p : NURSE_BACKEND + p);
 function out(r, fileUrl) {
   const before = parse(r.before_json, {}), after = parse(r.after_json, {});
   const photo = parse(r.photo, null), documents = parse(r.documents, null);
@@ -241,6 +243,17 @@ async function toCradlewell(r) {
   await db().query('UPDATE professionals SET ? WHERE id = ?', [set, r.nurse_id]);
   await db().query("UPDATE meta SET v = v + 1 WHERE k = 'version'"); // the Cradlewell dashboard and app reload
   console.log(`Profile change ${r.id}: ${Object.keys(set).join(', ')} updated for ${r.nurse_id} in Cradlewell.`);
+}
+
+// Her latest change once approved, with its files read, for saving it to her profile on this server (signin.mjs):
+// { id, fields, photo: { data, type, name } | null, keep: paths of documents she kept | null (documents unchanged),
+// add: [{ data, type, name }] }. null when there is no approved change.
+export async function approvedChange(nurseId) {
+  const r = await latest(nurseId);
+  if (r?.status !== 'approved') return null;
+  const after = parse(r.after_json, {}), photo = parse(r.photo, null), docs = parse(r.documents, null);
+  const read = async (x) => ({ data: await readFile(join(DIR, x.file)), type: x.type, name: x.name, ext: x.file.split('.').pop() });
+  return { id: r.id, fields: after.fields ?? {}, photo: photo && await read(photo), keep: docs ? (after.keep ?? []) : null, add: docs ? await Promise.all(docs.map(read)) : [] };
 }
 
 // A file of a change: her own (app) or any (care team). Only names stored with the change are served.

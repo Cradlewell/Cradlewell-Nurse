@@ -202,6 +202,7 @@
   /* Page numbers under every list except Overview */
   .list-page:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100vh - 84px); }
   .list-page > .card { flex: 1; display: flex; flex-direction: column; }
+  .list-page > .card[hidden] { display: none; } /* the cards shown only when something waits (Nurses) */
   .pages { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin-top: auto; padding-top: 14px; color: var(--muted); font-size: 14px; }
   .pages .info { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; }
   .pages select { min-height: 36px; margin-left: 6px; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; color: var(--ink); cursor: pointer; }
@@ -413,6 +414,10 @@
     <section id="nurses" class="list-page" hidden>
       <div class="head"><div><h1>Nurses</h1><p class="sub" id="nu-sub">Active nurses in the Cradlewell dashboard.</p></div>
         <div class="toolbar"><label class="sr" for="nu-month">Month</label><input type="month" id="nu-month"></div></div>
+      <div class="card" id="nn-card" hidden style="margin-bottom:16px">
+        <div class="card-head"><h2>New nurses to approve</h2></div>
+        <p class="sub" style="margin:0 0 8px">Signed up in the nurse app with their own mobile number. Check the details and documents. Approve adds her to the Cradlewell nurses; she can then use the app.</p>
+        <ul class="rows" id="nn-rows"></ul></div>
       <div class="card" id="si-card" hidden style="margin-bottom:16px">
         <div class="card-head"><h2>Sign-ins to confirm</h2></div>
         <p class="sub" style="margin:0 0 8px">First sign-in to the nurse app for these nurses. Confirm only if the nurse tells you she signed in herself. Reject frees her details for her own sign-in.</p>
@@ -846,8 +851,27 @@ function renderNurses() {
 // First sign-ins waiting for confirmation (the mobile number came from her phone, so the care team checks with her).
 async function loadSignins() {
   try {
-    const { signins } = await api('/api/admin/signins');
-    counts.nurses = signins.length; menu();
+    const [{ signins }, { nurses }] = await Promise.all([api('/api/admin/signins'), api('/api/admin/new-nurses')]);
+    counts.nurses = signins.length + nurses.length; menu();
+    $('nn-card').hidden = !nurses.length;
+    $('nn-rows').replaceChildren(...nurses.map((x) => {
+      const li = el('li'), g = el('div', 'grow');
+      const born = x.dob ? x.dob.split('-').reverse().join('-') : '';
+      g.append(el('b', null, x.fullName),
+        el('small', null, [x.phone, x.email, x.gender, born && 'Born ' + born, x.aadhaar && 'Aadhaar ' + x.aadhaar].filter(Boolean).join(' · ')),
+        el('small', null, [x.qualification, x.specialization, x.experience && x.experience + ' years', x.preferredWorkingHours, x.time].filter(Boolean).join(' · ')),
+        el('small', null, x.address || ''));
+      const files = el('small');
+      for (const f of [...(x.photo ? [{ name: 'Photo', url: x.photo }] : []), ...x.documents]) {
+        const a = el('a', 'link', f.name); a.href = f.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        files.append(a, ' ');
+      }
+      g.append(files, el('small', null, 'Sent ' + when(x.submittedAt)));
+      const act = el('div', 'actions');
+      act.append(...decideButtons('/api/admin/new-nurses/decide', x.id, 'Approve', loadSignins).reverse());
+      li.append(el('div', 'avatar sm', initials(x.fullName)), g, act);
+      return li;
+    }));
     $('si-card').hidden = !signins.length;
     $('si-rows').replaceChildren(...signins.map((x) => {
       const li = el('li'), g = el('div', 'grow');
