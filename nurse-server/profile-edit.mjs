@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, fail, stamp } from './lib.mjs';
+import { cradlewellDir, db, fail, stamp } from './lib.mjs';
 import { tellNurse } from './visits.mjs';
 
 const NURSE_BACKEND = (process.env.NURSE_BACKEND_URL || 'https://prod.cradlewell.com').replace(/\/$/, '');
@@ -230,7 +230,7 @@ async function toCradlewell(r) {
   if (c.changed.includes('email') && f.email) set.email = f.email.toLowerCase();
   if (c.changed.includes('qualification') && f.qualification) set.qualification = f.qualification;
   if (c.changed.includes('experience') && /^\d{1,2}$/.test(f.experience)) set.experience = Number(f.experience);
-  const photo = parse(r.photo, null), dir = process.env.CRADLEWELL_DIR;
+  const photo = parse(r.photo, null), dir = cradlewellDir();
   if (photo && dir) {
     try {
       const rel = `assets/uploads/pro-${randomBytes(6).toString('hex')}.${photo.file.split('.').pop()}`;

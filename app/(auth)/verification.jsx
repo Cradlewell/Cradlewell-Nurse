@@ -9,22 +9,11 @@ import OtpInputBox from '../../components/OtpInputBox';
 import { BackHeader, Button, IconTile, M, T } from '../../components/ui';
 import { verificationValidationSchema } from '../../constants/validation';
 import { useAuth } from '../../context/authcontext';
-import { AxiosServices } from '../../services/api';
+import { AxiosServices, hasProfile } from '../../services/api';
 
 // 98••• ••123: enough of the number to recognise it.
 const masked = (n = '') => (n.length === 10 ? `${n.slice(0, 2)}••• ••${n.slice(7)}` : n);
 const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-
-// Has this nurse filled in her profile? No profile yet (a new nurse): false. When it cannot be told: true, so a
-// nurse who has one is never sent to fill it in again.
-async function hasProfile() {
-    try {
-        const res = await AxiosServices.request('/nurse/get-nurse', 'GET');
-        return !!res?.data?.profile?.fullName;
-    } catch (err) {
-        return err?.response?.status !== 404;
-    }
-}
 
 // Seconds left on the resend timer saved on this phone (it survives leaving the app); null when none is saved.
 async function otpSecondsLeft() {

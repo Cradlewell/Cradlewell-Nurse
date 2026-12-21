@@ -2,6 +2,7 @@
 // The nurse server is separate from the Cradlewell app. It reads the same MySQL database (visits are in nurse_shifts,
 // written by the Cradlewell app) and writes only check-in / check-out times (shift_checks) and its own nurse_* tables.
 import { readFileSync, existsSync, appendFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import mysql from 'mysql2/promise';
 
@@ -206,6 +207,11 @@ const TOKEN_MS = 24 * 3600e3;
 const sign = (s) => createHmac('sha256', process.env.NURSE_TOKEN_SECRET).update(`nurse:${s}`).digest('base64url');
 // --- small helpers used by every module ------------------------------------------------------------------------------
 // An error the routes answer with its status and message (others are a 500).
+// The main Cradlewell app's folder, where its admin keeps uploaded photos (assets/uploads): CRADLEWELL_DIR, else the
+// folder next to this repo's (on the live server /srv/cradlewell beside /srv/cradlewell-nurse). '' when not found.
+const NEXT_DOOR = fileURLToPath(new URL('../../cradlewell', import.meta.url));
+export const cradlewellDir = () => process.env.CRADLEWELL_DIR || (existsSync(`${NEXT_DOOR}/server.mjs`) ? NEXT_DOOR : '');
+
 export const fail = (status, message) => Object.assign(new Error(message), { status });
 // A JSON column: mysql2 gives an object, some setups a string.
 export const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v);

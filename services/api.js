@@ -74,3 +74,14 @@ export const AxiosServices = {
         }
     },
 };
+
+// Has this nurse filled in her profile? No profile yet (a new nurse): false. When it cannot be told: true, so a
+// nurse who has one is never sent to fill it in again.
+export async function hasProfile() {
+    try {
+        const res = await AxiosServices.request('/nurse/get-nurse', 'GET');
+        return !!res?.data?.profile?.fullName;
+    } catch (err) {
+        return err?.response?.status !== 404;
+    }
+}

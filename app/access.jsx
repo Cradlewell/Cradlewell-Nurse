@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import AccessGate from '../components/AccessGate';
 import { openLaunchNotification } from '../context/notificationcontext';
+import { hasProfile } from '../services/api';
 import { checkAccess } from '../services/cradlewell';
 
 export default function Access() {
@@ -20,6 +21,10 @@ export default function Access() {
         if (!access?.ok) return;
         router.replace('/(tabs)');
         openLaunchNotification(); // a notification tap that opened the app goes where it points, after the tabs
+    }, [access]);
+    // No profile (a new nurse, or one the care team removed, who starts again as new): the profile form, as after sign-in.
+    useEffect(() => {
+        if (access?.kind === 'pending') hasProfile().then((has) => { if (!has) router.replace({ pathname: '/myprofile', params: { mode: 'create' } }); });
     }, [access]);
     useEffect(() => {
         if (!access || access.ok) return;

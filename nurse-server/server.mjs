@@ -47,7 +47,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, setup, now, mobile10, inboxList, inboxRead, clientIp, deviceKey, nurseKey, nurseToken, nurseClaim, nurseTokenValid, fail } from './lib.mjs';
+import { cradlewellDir, db, setup, now, mobile10, inboxList, inboxRead, clientIp, deviceKey, nurseKey, nurseToken, nurseClaim, nurseTokenValid, fail } from './lib.mjs';
 import { nurseVisits, nurseMonth, verifyPin, unlockPin, alertPass, validPushToken, testPushes } from './visits.mjs';
 import { attendanceMonth, markAttendance, absentPass, startAttendance, myLeaves, applyLeave, allLeaveRequests, decideLeave, cancelLeave, syncLeaves, attendanceReminderPass, finishApprovals, weeklyOff, takenLeave, setAttendance } from './attendance.mjs';
 import { myChange, sendChange, changeDocuments, changeApplied, changeFile, allChanges, decideChange } from './profile-edit.mjs';
@@ -57,7 +57,7 @@ import { listAppErrors, saveAppErrors } from './app-errors.mjs';
 import { trackingState, saveLocation, chatList, chatRead, chatSend, chatSendFile, chatFile, chatEdit, chatDelete, chatPin, chatExpirePass, chatDelivered } from './live.mjs';
 import { travelSetup, myBills, uploadBill, removeBill, submitDay, billPhoto, adminWeek, decideBill, markPaid, ocrPass, travelReminderPass, sendRequest, decideRequest, requestPhoto } from './travel.mjs';
 import { adminOnly, signedIn, rightLogin, sessionCookie, signOutCookie, passOk, frameAncestors, ADMIN_PAGE, LOGIN_PAGE } from './admin.mjs';
-import { signinSetup, nurseRoute, isLocalToken, accountForToken, newNurses, decideNewNurse, lastTestCode } from './signin.mjs';
+import { photoBackfill, signinSetup, nurseRoute, isLocalToken, accountForToken, newNurses, decideNewNurse, lastTestCode } from './signin.mjs';
 
 const PORT = Number(process.env.PORT || 5180);
 const FAVICON = readFileSync(new URL('./favicon.png', import.meta.url));
@@ -171,7 +171,7 @@ async function addNurse(pr, mobile, email) { // undefined: not added
 // JPEG, PNG or WebP under 5 MB; anything else is skipped with a log line.
 async function copyPhoto(nurseId, image) {
   try {
-    const dir = process.env.CRADLEWELL_DIR;
+    const dir = cradlewellDir();
     if (!dir) return console.log('Nurse photo: set CRADLEWELL_DIR (the main Cradlewell app folder) to copy photos.');
     const url = new URL(String(image), `${NURSE_BACKEND}/`);
     // Only from the sign-in server itself, no redirects, and at most 5 MB read.
@@ -622,6 +622,7 @@ ${ready ? '<a href="/admin" style="display:block;text-align:center;background:#3
 
 await setup();
 await signinSetup();
+photoBackfill().catch((e) => console.log('Nurse photo backfill:', e.message)); // not awaited: start does not wait
 await travelSetup();
 ocrPass().catch((e) => console.log('Bill reading failed:', e.message)); // bills left waiting by a restart; not awaited
 await finishApprovals();

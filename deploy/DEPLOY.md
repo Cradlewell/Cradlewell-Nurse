@@ -101,7 +101,7 @@ NURSE_ADMIN_EMAIL=<email for the nurse admin's own sign-in page>
 NURSE_ADMIN_PASSWORD=<a strong password, 8 characters or more>
 ```
 
-`NURSE_TOKEN_SECRET` is made on first start. `NURSE_BACKEND_URL` stays at its default, `https://prod.cradlewell.com`.
+`NURSE_TOKEN_SECRET` is made on first start. `NURSE_BACKEND_URL` stays at its default, `https://prod.cradlewell.com`. Nurse photos (an approved new nurse's photo, approved photo changes) go into `/srv/cradlewell/assets/uploads`: the main app's folder next to this one is found by itself; set `CRADLEWELL_DIR` only when it is somewhere else.
 
 ```bash
 chmod 600 /srv/cradlewell/.env.local /srv/cradlewell-nurse/nurse-server/.env.local

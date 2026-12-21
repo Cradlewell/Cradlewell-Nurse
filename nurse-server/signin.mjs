@@ -28,7 +28,7 @@ import { appendFileSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, fail, mobile10, clientIp } from './lib.mjs';
+import { cradlewellDir, db, fail, mobile10, clientIp } from './lib.mjs';
 import { decode, approvedChange } from './profile-edit.mjs';
 
 const FILES = process.env.NURSE_FILES_DIR || fileURLToPath(new URL('./uploads/nurse-files', import.meta.url));
@@ -201,6 +201,19 @@ async function accountFor(phone) {
     const [[l]] = await c.query("SELECT GET_LOCK('nurse_accounts', 10) AS ok");
     if (!l.ok) throw fail(503, 'Busy, please try again.');
     let [[a]] = await c.query('SELECT * FROM nurse_accounts WHERE phone = ?', [phone]);
+    // Her nurse was removed in the Cradlewell dashboard: she starts again as a new nurse. Her old account, profile and
+    // files go, and below she gets a new account like any new number (she fills in her profile and the care team
+    // approves it; when they already added her again with this mobile number, she is that nurse at once).
+    if (a?.nurse_id) {
+      const [[still]] = await c.query("SELECT id FROM professionals WHERE id = ? AND kind = 'nurse'", [a.nurse_id]);
+      if (!still) {
+        const [files] = await c.query('SELECT id, disk FROM nurse_account_files WHERE account_id = ?', [a.id]);
+        await c.query('DELETE FROM nurse_accounts WHERE id = ?', [a.id]);
+        await dropFiles(files);
+        console.log(`Nurse sign-in: nurse ${a.nurse_id} was removed; her account ${a.id} starts again as a new nurse.`);
+        a = undefined;
+      }
+    }
     if (!a?.nurse_id) {
       const [pros] = await c.query("SELECT id, phone FROM professionals WHERE kind = 'nurse' ORDER BY active DESC, id");
       const n = pros.find((x) => mobile10(x.phone) === phone);
@@ -506,9 +519,20 @@ export async function decideNewNurse(body, addNurse) {
   return { ok: true, nurseId: n.id };
 }
 
+// At start: approved nurses who still have no photo in the Cradlewell dashboard get the one they uploaded in the app
+// (approved before photos could be copied). One the care team uploaded is never replaced.
+export async function photoBackfill() {
+  const [all] = await db().query(`SELECT a.nurse_id, (SELECT f.path FROM nurse_account_files f WHERE f.account_id = a.id AND f.kind = 'photo'
+    ORDER BY f.id DESC LIMIT 1) AS path FROM nurse_accounts a JOIN professionals p ON p.id = a.nurse_id AND (p.photo IS NULL OR p.photo = '')
+    WHERE a.status = 'approved'`);
+  const rows = all.filter((r) => r.path);
+  for (const r of rows) await photoToCradlewell(r.nurse_id, r.path);
+  if (rows.length) console.log(`Nurse photo: ${rows.length} approved nurse(s) given their uploaded photo.`);
+}
+
 // Her photo copied into the main Cradlewell app's photos (CRADLEWELL_DIR/assets/uploads) and set on her nurse record.
 async function photoToCradlewell(nurseId, path) {
-  const dir = process.env.CRADLEWELL_DIR;
+  const dir = cradlewellDir();
   if (!dir) return console.log('Nurse photo: set CRADLEWELL_DIR (the main Cradlewell app folder) to copy photos.');
   try {
     const [[f]] = await db().query('SELECT disk FROM nurse_account_files WHERE path = ?', [path]);
