@@ -176,5 +176,5 @@ cd /srv/cradlewell && git pull && npm ci --omit=dev && pm2 restart cradlewell
 
 `deploy/update.sh` updates the nurse server and builds the nurse app's website again (step 11): without that build,
 nurse.cradlewell.com keeps showing the old app. It reads the browser Maps key from `nurse-server/.env.local`
-(`EXPO_PUBLIC_GOOGLE_MAPS_BROWSER_KEY=...`; add it there once), and ends with `Website build: entry-<old> -> entry-<new>`.
+(`GOOGLE_MAPS_BROWSER_KEY=...`; add it there once). The build needs Node 22 or newer, and ends with `Website build: entry-<old> -> entry-<new>`.
 If the build fails, the old website stays and the reason is printed.
