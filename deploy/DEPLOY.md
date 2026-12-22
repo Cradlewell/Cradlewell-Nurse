@@ -170,8 +170,11 @@ The browser asks for location there (https), as the app needs it.
 ## Updating later
 
 ```bash
-cd /srv/cradlewell-nurse && git pull && (cd nurse-server && npm ci --omit=dev) && pm2 restart cradlewell-nurse
+cd /srv/cradlewell-nurse && git pull && bash deploy/update.sh
 cd /srv/cradlewell && git pull && npm ci --omit=dev && pm2 restart cradlewell
 ```
 
-After a change to the app itself, build its web version again (the commands in step 11).
+`deploy/update.sh` updates the nurse server and builds the nurse app's website again (step 11): without that build,
+nurse.cradlewell.com keeps showing the old app. It reads the browser Maps key from `nurse-server/.env.local`
+(`EXPO_PUBLIC_GOOGLE_MAPS_BROWSER_KEY=...`; add it there once), and ends with `Website build: entry-<old> -> entry-<new>`.
+If the build fails, the old website stays and the reason is printed.
