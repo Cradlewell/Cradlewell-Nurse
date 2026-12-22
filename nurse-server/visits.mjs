@@ -17,8 +17,9 @@ function unfinishedBefore(rows, s) {
 // ended and this PIN was never entered. blockedBy: an earlier visit still missing a PIN, so check-in waits for it.
 export async function nurseVisits(nurseId, now) {
   const [rows] = await db().query(`SELECT s.booking_id, s.date, s.start, s.end, s.shift_type, s.customer_id, s.original_nurse_id, op.name AS cover_name,
-      c.checked_in_at, c.checked_out_at, cu.name AS family, cu.mobile, b.option_label, b.data
+      c.checked_in_at, c.checked_out_at, ar.arrived_at, cu.name AS family, cu.mobile, b.option_label, b.data
     FROM nurse_shifts s LEFT JOIN shift_checks c ON c.booking_id = s.booking_id AND c.date = s.date
+    LEFT JOIN nurse_arrivals ar ON ar.booking_id = s.booking_id AND ar.date = s.date
     LEFT JOIN customers cu ON cu.id = s.customer_id LEFT JOIN bookings b ON b.id = s.booking_id
     LEFT JOIN professionals op ON op.id = s.original_nurse_id
     WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? AND (b.status IS NULL OR b.status <> 'cancelled' OR c.checked_in_at IS NOT NULL) ORDER BY s.date, s.start`, [nurseId, addDays(now.date, -PENDING_DAYS), addDays(now.date, 14)]);
@@ -36,6 +37,7 @@ export async function nurseVisits(nurseId, now) {
       address: a ? [a.line1, a.line2, a.area, a.city, a.pincode].map((x) => String(x ?? '').trim()).filter(Boolean).join(', ') : '', ...spot(a),
       step, open: opens !== null && nowAbs >= opens, opensAt: opens === null ? null : fromMin(opens),
       checkedInAt: r.checked_in_at?.slice(11, 16) ?? null, checkedOutAt: r.checked_out_at?.slice(11, 16) ?? null,
+      arrivedAt: r.arrived_at?.slice(11, 16) ?? null, // she reached the family's home (live tracking, within 100 m)
       pending: ended && step !== 'done' ? step : null,
       blockedBy: step === 'check-in' ? unfinishedBefore(rows, s) : null,
     };

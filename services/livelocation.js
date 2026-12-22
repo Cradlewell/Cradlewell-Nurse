@@ -1,6 +1,6 @@
 // Live tracking: the family sees where their nurse is on a map in the Cradlewell app, from 1 hour before a visit until
-// she reaches the home or checks in (the server decides: GET /visits answers track { live, start }). While wanted, her
-// phone's GPS position is sent every ~10 seconds:
+// she checks in (the server decides: GET /visits answers track { live, start }). While wanted, her phone's GPS position
+// is sent every ~3 seconds once she has moved 5 m:
 //  - in the background too (phone locked, other app open) when she allows "Allow all the time" and the app is an
 //    installed build: Android shows a "Sharing your location" notification meanwhile;
 //  - otherwise only while the app is open (Expo Go, the web, or background access refused).
@@ -12,7 +12,7 @@ import { Platform } from 'react-native';
 import { sendLocation } from './cradlewell';
 
 const TASK = 'cradlewell-live-location';
-const EVERY_MS = 10000;
+const EVERY_MS = 3000, EVERY_M = 5;
 const native = Platform.OS !== 'web';
 const expoGo = Constants.executionEnvironment === 'storeClient'; // Expo Go cannot share location in the background
 
@@ -24,7 +24,7 @@ const setState = (s) => { state = s; };
 async function send(coords) {
     try {
         const r = await sendLocation({ lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy });
-        if (!r.live && !r.start) await stopTracking(); // reached the home, checked in, or the visit's time is over
+        if (!r.live && !r.start) await stopTracking(); // checked in, or the visit's time is over
     } catch (e) {
         console.log('Location not sent:', e.message); // offline for a moment: the next one goes
     }
@@ -58,12 +58,12 @@ export async function syncTracking(track) {
 async function startTracking() {
     if (state === 'sharing' || (state === 'open' && watcher)) return;
     if (!await foregroundAllowed()) return setState('denied');
-    // One position at once (her starting point may be wanted now), then every ~10 seconds.
+    // One position at once (her starting point may be wanted now), then every ~3 seconds.
     Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).then((p) => send(p.coords), () => {});
     if (native && !expoGo && await backgroundAllowed()) {
         try {
             await Location.startLocationUpdatesAsync(TASK, {
-                accuracy: Location.Accuracy.High, timeInterval: EVERY_MS, distanceInterval: 15,
+                accuracy: Location.Accuracy.High, timeInterval: EVERY_MS, distanceInterval: EVERY_M,
                 pausesUpdatesAutomatically: false, showsBackgroundLocationIndicator: true, activityType: Location.ActivityType.AutomotiveNavigation,
                 foregroundService: { notificationTitle: 'Sharing your location', notificationBody: 'The family can see you on the way to their home.', notificationColor: '#378ADD' },
             });
@@ -72,7 +72,7 @@ async function startTracking() {
             console.log('Background location not started:', e.message);
         }
     }
-    watcher ??= await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: EVERY_MS, distanceInterval: 15 }, (p) => send(p.coords));
+    watcher ??= await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: EVERY_MS, distanceInterval: EVERY_M }, (p) => send(p.coords));
     setState('open');
 }
 

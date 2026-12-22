@@ -98,6 +98,7 @@ try {
   assert.equal(r.live, true); ok('within 100 m: tracking goes on');
   const [[arr]] = await db().query('SELECT arrived_at FROM nurse_arrivals WHERE booking_id = ?', [BOOK]);
   assert.ok(arr); ok('within 100 m: the family sees she has arrived');
+  assert.equal((await call('/visits', { token })).visits.find((x) => x.bookingId === BOOK && x.date === '2030-03-10').arrivedAt, '09:15'); ok('her visit shows she has arrived (Call and Chat on Home)');
   r = await call('/location', { method: 'POST', token, body: { lat: HOME.lat + 0.0001, lng: HOME.lng } });
   assert.equal(Number((await loc()).lat), HOME.lat + 0.0001); assert.equal(r.live, true); ok('after arriving: her position is still saved');
   await db().query("INSERT INTO shift_checks (booking_id, date, checked_in_at) VALUES (?, '2030-03-10', '2030-03-10 09:58:00')", [BOOK]);
