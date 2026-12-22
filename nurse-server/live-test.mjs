@@ -93,11 +93,17 @@ try {
   assert.equal((await call('/location', { method: 'POST', token, body: { lat: 'x', lng: 1 } })).status, 400); ok('a bad position is refused');
   assert.equal((await call('/location', { method: 'POST', body: { lat: 1, lng: 1 } })).status, 401); ok('a position needs her sign-in');
 
-  // At the door (about 50 m away): the visit is reached and tracking ends.
+  // At the door (about 50 m away): the visit is reached, and tracking goes on until she checks in.
   r = await call('/location', { method: 'POST', token, body: { lat: HOME.lat + 0.0004, lng: HOME.lng } });
-  assert.equal(r.live, false); ok('within 100 m: tracking ends');
+  assert.equal(r.live, true); ok('within 100 m: tracking goes on');
   const [[arr]] = await db().query('SELECT arrived_at FROM nurse_arrivals WHERE booking_id = ?', [BOOK]);
   assert.ok(arr); ok('within 100 m: the family sees she has arrived');
+  r = await call('/location', { method: 'POST', token, body: { lat: HOME.lat + 0.0001, lng: HOME.lng } });
+  assert.equal(Number((await loc()).lat), HOME.lat + 0.0001); assert.equal(r.live, true); ok('after arriving: her position is still saved');
+  await db().query("INSERT INTO shift_checks (booking_id, date, checked_in_at) VALUES (?, '2030-03-10', '2030-03-10 09:58:00')", [BOOK]);
+  r = await call('/location', { method: 'POST', token, body: { lat: HOME.lat, lng: HOME.lng } });
+  assert.equal(r.live, false); ok('checked in: tracking ends');
+  await db().query('DELETE FROM shift_checks WHERE booking_id = ?', [BOOK]);
 
   // Chat.
   let c = await call('/chats', { token });

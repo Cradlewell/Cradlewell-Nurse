@@ -1,8 +1,8 @@
 // Live tracking and chat for the nurse app. The family sees both in the Cradlewell app, which reads the same tables
 // (nurse_locations, nurse_arrivals, chat_messages); the rules match the Cradlewell server (src/lib/tracking.js there):
 //  - Starting point: saved once, the first time her app sends a position within 2 hours before a shift.
-//  - Live position: from 1 hour before a shift starts until she checks in or reaches the home (within 100 m);
-//    if she never does, until 2 hours after the shift ends. Outside those times positions are dropped.
+//  - Live position: from 1 hour before a shift starts until she checks in with the family's PIN; reaching the home
+//    (within 100 m) tells the family she has arrived but does not stop it. If she never checks in, until 2 hours after the shift ends. Outside those times positions are dropped.
 //  - Chat: with any family she has (or had) a non-cancelled visit with. A family's message alerts her phone through
 //    the Cradlewell server (nurse_devices).
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -22,12 +22,12 @@ export function metres(a, b) {
   return 12742e3 * Math.asin(Math.sqrt(h));
 }
 
-// Her visits from yesterday to today not yet checked in or reached, with the family's home spot.
+// Her visits from yesterday to today not yet checked in, with the family's home spot and when she reached it (or null).
 async function openShifts(nurseId, t) {
-  const [rows] = await db().query(`SELECT s.booking_id, s.date, s.start, s.end, s.customer_id, b.data
+  const [rows] = await db().query(`SELECT s.booking_id, s.date, s.start, s.end, s.customer_id, a.arrived_at, b.data
     FROM nurse_shifts s LEFT JOIN shift_checks c ON c.booking_id = s.booking_id AND c.date = s.date
     LEFT JOIN nurse_arrivals a ON a.booking_id = s.booking_id AND a.date = s.date LEFT JOIN bookings b ON b.id = s.booking_id
-    WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? AND c.checked_in_at IS NULL AND a.arrived_at IS NULL AND (b.status IS NULL OR b.status <> 'cancelled')`, [nurseId, addDays(t.date, -1), t.date]);
+    WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? AND c.checked_in_at IS NULL AND (b.status IS NULL OR b.status <> 'cancelled')`, [nurseId, addDays(t.date, -1), t.date]);
   return rows.map((r) => {
     const a = json(r.data)?.address, lat = Number(a?.lat), lng = Number(a?.lng);
     return { ...r, home: a?.lat != null && Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null };
@@ -45,7 +45,7 @@ export async function trackingState(nurseId, t, open = null) {
 }
 
 // POST /location { lat, lng, accuracy? }: saved only when wanted, else dropped. Within 100 m of a family's home that
-// visit counts as reached (its tracking ends; the family's app shows she has arrived). Answers trackingState after.
+// visit counts as reached (the family's app shows she has arrived; tracking goes on until she checks in). Answers trackingState after.
 export async function saveLocation(nurseId, body, t) {
   const lat = Number(body?.lat), lng = Number(body?.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw fail(400, 'That location is not valid.');
@@ -57,18 +57,16 @@ export async function saveLocation(nurseId, body, t) {
       ON DUPLICATE KEY UPDATE start_lat = COALESCE(start_lat, VALUES(start_lat)), start_lng = COALESCE(start_lng, VALUES(start_lng)), start_ms = COALESCE(start_ms, VALUES(start_ms))`, [nurseId, lat, lng, ms]);
   }
   const live = shifts.filter((s) => trackOpen(s, t));
-  const reached = new Set();
   if (live.length) {
     await db().query(`INSERT INTO nurse_locations (nurse_id, lat, lng, accuracy, at_ms) VALUES (?,?,?,?,?)
       ON DUPLICATE KEY UPDATE lat = VALUES(lat), lng = VALUES(lng), accuracy = VALUES(accuracy), at_ms = VALUES(at_ms)`, [nurseId, lat, lng, accuracy, ms]);
     for (const s of live) {
-      if (!s.home || metres({ lat, lng }, s.home) > REACHED_M) continue;
-      reached.add(s);
+      if (s.arrived_at || !s.home || metres({ lat, lng }, s.home) > REACHED_M) continue;
       const [r] = await db().query('INSERT IGNORE INTO nurse_arrivals (booking_id, date, arrived_at) VALUES (?,?,?)', [s.booking_id, s.date, `${t.date} ${t.time}:00`]);
       if (r.affectedRows) await db().query('UPDATE customers SET version = version + 1 WHERE id = ?', [s.customer_id]); // the family's app reloads
     }
   }
-  return trackingState(nurseId, t, shifts.filter((s) => !reached.has(s))); // reached ones are no longer open
+  return trackingState(nurseId, t, shifts);
 }
 
 // ---- chat ----------------------------------------------------------------------------------------------------------
