@@ -59,7 +59,7 @@ export default function TodayVisit({ visit: v, now, onChanged }) {
                 {v.step !== 'done' && !v.blockedBy && <Button title={checkIn ? 'Check in' : 'Check out'} icon={checkIn ? 'log-in' : 'log-out'} onPress={press} />}
                 {mapOpen && !!(v.lat != null || v.address) && (
                     <Button kind="outline" icon="navigate" title="Client location" accessibilityLabel={`Show the way to ${v.family}'s home on the map`}
-                        onPress={() => router.push({ pathname: '/visit-map', params: { bookingId: String(v.bookingId), date: v.date, family: v.family, address: v.address ?? '', lat: v.lat ?? '', lng: v.lng ?? '' } })} />
+                        onPress={() => router.push({ pathname: '/visit-map', params: { bookingId: String(v.bookingId), date: v.date, family: v.family, address: v.address ?? '', lat: v.lat ?? '', lng: v.lng ?? '', customer: v.customerId ?? '', phone: v.familyPhone ?? '' } })} />
                 )}
             </View>
             {modal}

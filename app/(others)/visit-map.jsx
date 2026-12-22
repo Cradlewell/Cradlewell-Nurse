@@ -1,5 +1,6 @@
 // The way to a visit's home, inside the app (no Google Maps app): a Google map with her live position, the family's
 // home and the road route, and a card with the time and distance left. Opened from Client location on Home.
+// Once she has reached the home, the card offers Call (the family's phone) and Chat (the app's chat with that family).
 // The map is the app's one map for the session (components/MapHost.jsx): opening this screen again reuses it.
 // The route comes from the nurse server (route.mjs, Google Routes: each call costs money), so it is asked for once when
 // the screen opens. Between calls her position is snapped onto that line: the line is trimmed to start there, and the
@@ -230,9 +231,19 @@ export default function VisitMapScreen() {
                         onPress={async () => { const perm = await Location.getForegroundPermissionsAsync(); if (!perm.canAskAgain) Linking.openSettings(); else setTries((n) => n + 1); }} />
                 </View>
             ) : reached ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8 }}>
-                    <Icon name="check-circle" size={24} color={M.success} filled />
-                    <Text style={[T.titleMedium, { color: M.success }]}>You have reached the home</Text>
+                <View style={{ rowGap: 12 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8 }}>
+                        <Icon name="check-circle" size={24} color={M.success} filled />
+                        <Text style={[T.titleMedium, { color: M.success }]}>You have reached the home</Text>
+                    </View>
+                    {(!!p.phone || !!p.customer) && (
+                        <View style={{ flexDirection: 'row', columnGap: 10 }}>
+                            {!!p.phone && <Button small kind="outline" icon="phone" title="Call" accessibilityLabel={`Call ${p.family || 'the family'}`}
+                                onPress={() => Linking.openURL(`tel:${p.phone}`)} style={{ flex: 1 }} />}
+                            {!!p.customer && <Button small kind="primary" icon="chat" title="Chat" accessibilityLabel={`Chat with ${p.family || 'the family'}`}
+                                onPress={() => router.push({ pathname: '/chat', params: { customer: String(p.customer), family: p.family || 'Family' } })} style={{ flex: 1 }} />}
+                        </View>
+                    )}
                 </View>
             ) : route && secondsLeft != null ? (
                 <View style={{ rowGap: 2 }}>
