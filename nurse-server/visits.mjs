@@ -33,7 +33,7 @@ export async function nurseVisits(nurseId, now) {
       bookingId: r.booking_id, customerId: r.customer_id, date: r.date, start: r.start, end: r.end, shiftType: r.shift_type,
       coverFor: r.original_nurse_id ?? null, coverForName: r.cover_name ?? null,
       family: r.family ?? 'Family', familyPhone: r.mobile ?? '', care: r.option_label ?? 'Newborn nursing',
-      address: a ? [a.line1, a.area, a.city].filter(Boolean).join(', ') : '', ...spot(a),
+      address: a ? [a.line1, a.line2, a.area, a.city, a.pincode].map((x) => String(x ?? '').trim()).filter(Boolean).join(', ') : '', ...spot(a),
       step, open: opens !== null && nowAbs >= opens, opensAt: opens === null ? null : fromMin(opens),
       checkedInAt: r.checked_in_at?.slice(11, 16) ?? null, checkedOutAt: r.checked_out_at?.slice(11, 16) ?? null,
       pending: ended && step !== 'done' ? step : null,

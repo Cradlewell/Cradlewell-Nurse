@@ -8,7 +8,7 @@ import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { Icon } from './Icon';
-import { backupLabel, Button, Card, Chip, InfoLine, M, shortAddress, T } from './ui';
+import { backupLabel, Button, Card, Chip, InfoLine, M, T } from './ui';
 import { BlockedNote, CheckTimes, fmtTime, usePinCheck } from './VisitCard';
 
 const MAP_BEFORE_MIN = 180; // the map button shows 3 hours before the shift starts
@@ -47,7 +47,7 @@ export default function TodayVisit({ visit: v, now, onChanged }) {
                 {/* The visit's date (a night shift still going from yesterday shows yesterday's) */}
                 <InfoLine icon="calendar" strong>{dayjs(v.date).format('dddd, D MMMM')}</InfoLine>
                 <InfoLine icon="clock" strong>{fmtTime(v.start)} – {fmtTime(v.end)}</InfoLine>
-                {!!v.address && <InfoLine icon="map-pin">{shortAddress(v.address)}</InfoLine>}
+                {!!v.address && <InfoLine icon="map-pin">{v.address}</InfoLine>}
             </View>
 
             {!!v.checkedInAt && (

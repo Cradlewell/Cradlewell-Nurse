@@ -106,7 +106,7 @@ function Rider({ me, label, heading = 0 }) {
     );
 }
 
-// me: { lat, lng } (where her marker is drawn); home: { lat, lng }; address: one short line;
+// me: { lat, lng } (where her marker is drawn); home: { lat, lng }; address: the full address (up to 3 lines);
 // path: the route left, [{ latitude, longitude }]; oldPath: the last route, drawn faded while she is off it;
 // label: the bubble's text; off: she is off the route; bottom: how much of the map the card covers (pixels);
 // opened: goes up each time the map screen opens (MapHost), so the map follows her and fits the visit again.
@@ -152,10 +152,10 @@ export default function VisitMap({ me, heading, home, address, path, oldPath, la
                 {home && (
                     <Marker coordinate={{ latitude: home.lat, longitude: home.lng }} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={homeRedraw}>
                         <View style={{ alignItems: 'center', padding: 6 }}>
-                            <Tag maxWidth={230}>
+                            <Tag maxWidth={260}>
                                 <Text style={[tagText, { fontWeight: '700' }]}>Home</Text>
                                 {!!address && <View style={{ width: 1, height: 12, backgroundColor: 'rgba(255,255,255,0.4)', marginHorizontal: 8 }} />}
-                                {!!address && <Text style={[tagText, { fontWeight: '400', flexShrink: 1 }]} numberOfLines={1}>{address}</Text>}
+                                {!!address && <Text style={[tagText, { fontWeight: '400', flexShrink: 1 }]} numberOfLines={3}>{address}</Text>}
                             </Tag>
                             <View style={[{ marginTop: 4, width: 36, height: 36, borderRadius: 18, backgroundColor: BLUE, borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }, shadow]}>
                                 <Icon name="home" size={18} color="#FFFFFF" filled />

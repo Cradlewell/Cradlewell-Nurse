@@ -17,7 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../components/Icon';
-import { BackHeader, Button, M, RADIUS, shortAddress, T } from '../../components/ui';
+import { BackHeader, Button, M, RADIUS, T } from '../../components/ui';
 import { SharedMap } from '../../components/MapHost';
 import { getRoute } from '../../services/cradlewell';
 import { decodePolyline } from '../../utils/polyline';
@@ -217,7 +217,7 @@ export default function VisitMapScreen() {
         <View style={{ backgroundColor: M.surfaceLowest, borderRadius: RADIUS.card, borderWidth: 1, borderColor: M.outlineVariant, padding: 16, rowGap: 12 }}>
             <View style={{ rowGap: 2 }}>
                 <Text style={T.titleMedium} numberOfLines={1}>{p.family || 'Family'}</Text>
-                {!!p.address && <Text style={[T.bodyMedium, { color: M.onSurfaceVariant }]} numberOfLines={2}>{shortAddress(String(p.address))}</Text>}
+                {!!p.address && <Text style={[T.bodyMedium, { color: M.onSurfaceVariant }]} numberOfLines={4}>{String(p.address)}</Text>}
             </View>
 
             {allowed === false ? (
@@ -263,7 +263,7 @@ export default function VisitMapScreen() {
             <Stack.Screen options={{ header: () => <BackHeader title={p.family ? `Way to ${p.family}` : 'Client location'} onBack={() => router.back()} /> }} />
             {/* The app's one map (components/MapHost.jsx), laid over the space above the card; the card sits below it. */}
             <View style={{ flex: 1, backgroundColor: M.surface }}>
-                <SharedMap me={shown} heading={heading} home={home} address={p.address ? shortAddress(String(p.address)) : ''}
+                <SharedMap me={shown} heading={heading} home={home} address={p.address ? String(p.address) : ''}
                     path={left ?? route?.path} oldPath={route?.path} off={seeking} label={label} />
                 <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>{card}</View>
             </View>

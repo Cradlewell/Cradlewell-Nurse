@@ -27,7 +27,7 @@ const tag = (inner, maxWidth = 260) => `<div style="display:flex;flex-direction:
   <div style="background:${BLUE};color:#fff;border-radius:8px;padding:6px 10px;font:600 12px/16px ${FONT};white-space:nowrap;max-width:${maxWidth}px;overflow:hidden;display:flex;align-items:center;${SHADOW}">${inner}</div>
   <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:6px solid ${BLUE}"></div></div>`;
 const homeHtml = (address) => `<div style="display:flex;flex-direction:column;align-items:center;padding:6px">
-  ${tag(`<b>Home</b>${address ? `<span style="width:1px;height:12px;background:rgba(255,255,255,.4);margin:0 8px;flex:none"></span><span style="font-weight:400;overflow:hidden;text-overflow:ellipsis">${esc(address)}</span>` : ''}`, 230)}
+  ${tag(`<b style="flex:none">Home</b>${address ? `<span style="width:1px;height:12px;background:rgba(255,255,255,.4);margin:0 8px;flex:none"></span><span style="font-weight:400;white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical">${esc(address)}</span>` : ''}`, 260)}
   <div style="margin-top:4px;width:36px;height:36px;border-radius:50%;background:${BLUE};border:2px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;${SHADOW}">${svg(HOUSE, 18, '#fff')}</div>
   <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${BLUE}"></div></div>`;
 // A space as tall as the bubble goes below, so the baby's middle sits on her position (like on the phone).
