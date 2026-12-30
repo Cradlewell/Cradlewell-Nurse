@@ -57,6 +57,10 @@ app's `EXPO_PUBLIC_URL` at this server is the only change the app needs. Until t
 - A mobile number that is a nurse's in the Cradlewell dashboard signs in as that nurse.
 - Any other number is a new nurse: she fills in her profile, and the care team approves it on `/admin` (Nurses, New
   nurses to approve). She is then added to the Cradlewell nurses.
+- A nurse deleted in the Cradlewell dashboard (Nurses, Delete) loses everything this server keeps about her within a
+  minute: her account with her profile, Aadhaar number, photo and documents, her sign-ins, profile changes, leave and
+  travel requests, travel bills, attendance, notifications, chats and last location (`removed-nurses.mjs`). Families'
+  bookings and visits stay.
 
 Going live on the prod.cradlewell.com server: [../deploy/DEPLOY.md](../deploy/DEPLOY.md).
 
@@ -69,3 +73,5 @@ MYSQL_DATABASE=cradlewell_test npm test
 ```
 
 Sign-in, profile and documents: `MYSQL_DATABASE=cradlewell_test npm run test:signin`
+
+Deleted nurses lose their nurse app data: `MYSQL_DATABASE=cradlewell_test npm run test:removed`

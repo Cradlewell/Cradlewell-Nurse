@@ -57,6 +57,7 @@ import { listAppErrors, saveAppErrors } from './app-errors.mjs';
 import { trackingState, saveLocation, chatList, chatRead, chatSend, chatSendFile, chatFile, chatEdit, chatDelete, chatPin, chatExpirePass, chatDelivered } from './live.mjs';
 import { travelSetup, myBills, uploadBill, removeBill, submitDay, billPhoto, adminWeek, decideBill, markPaid, ocrPass, travelReminderPass, sendRequest, decideRequest, requestPhoto } from './travel.mjs';
 import { adminOnly, signedIn, rightLogin, sessionCookie, signOutCookie, passOk, frameAncestors, ADMIN_PAGE, LOGIN_PAGE } from './admin.mjs';
+import { removedNursesPass } from './removed-nurses.mjs';
 import { photoBackfill, signinSetup, nurseRoute, isLocalToken, accountForToken, newNurses, decideNewNurse, lastTestCode } from './signin.mjs';
 
 const PORT = Number(process.env.PORT || 5180);
@@ -625,15 +626,18 @@ await signinSetup();
 photoBackfill().catch((e) => console.log('Nurse photo backfill:', e.message)); // not awaited: start does not wait
 await travelSetup();
 ocrPass().catch((e) => console.log('Bill reading failed:', e.message)); // bills left waiting by a restart; not awaited
+await removedNursesPass().catch((e) => console.log('Removing deleted nurses failed:', e.message));
 await finishApprovals();
 // HOST=127.0.0.1 on the live server: reachable only through nginx. Unset: the whole network (phones testing at home).
 server.listen(PORT, process.env.HOST || undefined, () => console.log(`Nurse server on http://${process.env.HOST || 'localhost'}:${PORT}`));
 
-// Notifications (new visits, check-in and check-out reminders, travel bills not submitted) and deleting chat messages over 2 days old, once a minute.
+// Notifications (new visits, check-in and check-out reminders, travel bills not submitted), deleting chat messages over 2 days old
+// and the data of nurses deleted in the Cradlewell dashboard, once a minute.
 let alerting = false;
 setInterval(async () => {
   if (alerting) return;
   alerting = true;
+  try { await removedNursesPass(); } catch (e) { console.log('Removing deleted nurses failed:', e.message); }
   try { await alertPass(now()); } catch (e) { console.log('Nurse notifications failed:', e.message); }
   try { await absentPass(now()); } catch (e) { console.log('Absent marking failed:', e.message); }
   try { await attendanceReminderPass(now()); } catch (e) { console.log('Attendance reminders failed:', e.message); }

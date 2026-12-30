@@ -242,6 +242,27 @@ async function accountFor(phone) {
   }
 }
 
+// Accounts of nurses removed in the Cradlewell dashboard (removed-nurses.mjs): the account with her profile and Aadhaar
+// number, her photo and documents, her sign-ins and SMS code all go. Under the same lock as accountFor, so a sign-in at
+// that moment is not cut. Answers the nurse ids whose accounts went.
+export async function dropRemovedAccounts() {
+  const c = await db().getConnection();
+  try {
+    const [[l]] = await c.query("SELECT GET_LOCK('nurse_accounts', 10) AS ok");
+    if (!l.ok) return []; // busy: the next pass does it
+    const [gone] = await c.query('SELECT a.id, a.phone, a.nurse_id FROM nurse_accounts a WHERE a.nurse_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM professionals p WHERE p.id = a.nurse_id)');
+    if (!gone.length) return [];
+    const [files] = await c.query('SELECT id, disk FROM nurse_account_files WHERE account_id IN (?)', [gone.map((a) => a.id)]);
+    await c.query('DELETE FROM nurse_accounts WHERE id IN (?)', [gone.map((a) => a.id)]);
+    for (const t of ['nurse_sessions', 'nurse_sms_codes']) await c.query(`DELETE FROM ${t} WHERE phone IN (?)`, [gone.map((a) => a.phone)]);
+    await dropFiles(files);
+    return gone.map((a) => a.nurse_id);
+  } finally {
+    await c.query("SELECT RELEASE_LOCK('nurse_accounts')").catch(() => {});
+    c.release();
+  }
+}
+
 // For POST /api/app/nurse/link: the account of a signed-in token from this server, matched again to the Cradlewell
 // nurses (the care team may have added her since). null when the token is not signed in.
 export async function accountForToken(token) {

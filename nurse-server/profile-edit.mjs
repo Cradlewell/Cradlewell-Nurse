@@ -208,6 +208,16 @@ async function dropFiles(r) {
   for (const d of dirs) if (/^[0-9a-f]{12}$/.test(d)) await rm(join(DIR, d), { recursive: true, force: true }).catch(() => {});
 }
 
+// Every profile change of nurses removed in the Cradlewell dashboard (removed-nurses.mjs), with its photo and documents.
+// Answers the nurse ids.
+export async function dropRemovedChanges() {
+  const [rows] = await db().query('SELECT c.id, c.nurse_id, c.photo, c.documents FROM nurse_profile_changes c WHERE NOT EXISTS (SELECT 1 FROM professionals p WHERE p.id = c.nurse_id)');
+  if (!rows.length) return [];
+  await db().query('DELETE FROM nurse_profile_changes WHERE id IN (?)', [rows.map((r) => r.id)]);
+  for (const r of rows) await dropFiles(r);
+  return rows.map((r) => r.nurse_id);
+}
+
 // POST /api/app/nurse/profile-change/applied { id }: her app saved the approved change to her profile. Now the Cradlewell
 // dashboard's record of her (name, email, qualification, experience, photo) gets it too. Not earlier: her sign-in here
 // matches that email with the sign-in server's, so both must change together.
