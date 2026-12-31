@@ -402,5 +402,5 @@ export function useMonth(month) {
 }
 
 // '9:00 AM' etc. and short area line ('New Tavarekere, Bengaluru') from a full address.
-export const shortAddress = (a) => (a ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(-2).join(', ');
+const shortAddress = (a) => (a ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(-2).join(', ');
 export const onLeave = (leaves, date) => (leaves ?? []).find((l) => date >= l.from && date <= l.to);

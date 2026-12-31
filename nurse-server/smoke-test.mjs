@@ -31,7 +31,7 @@ const fake = createServer((req, res) => {
   res.end(JSON.stringify({ profile: { phoneNumber: mobile10(s.phone), fullName: 'Test nurse' } }));
 }).listen(5196);
 
-const PORT = 5181;
+const PORT = 5187;
 const base = `http://localhost:${PORT}/api`;
 async function start(fixed) {
   const p = spawn(process.execPath, ['server.mjs'], { stdio: ['ignore', 'pipe', 'inherit'],
@@ -49,7 +49,11 @@ const call = async (path, { method = 'GET', body, token } = {}) => {
 let server = await start(clock);
 let passed = 0;
 const ok = (name) => { passed += 1; console.log(`ok  ${name}`); };
+let earlier = [];
 try {
+  // Her earlier visits, set aside for the run: one still missing a PIN would lock the check-in here (no cut-off).
+  [earlier] = await db().query('SELECT * FROM nurse_shifts WHERE nurse_id = ? AND date < ?', [s.nurse_id, s.date]);
+  if (earlier.length) await db().query('DELETE FROM nurse_shifts WHERE id IN (?)', [earlier.map((x) => x.id)]);
   assert.equal((await call('/app/nurse/visits')).status, 401); ok('visits need a sign-in');
   assert.equal((await call('/app/nurse/link', { method: 'POST', body: { token: 'bad' } })).status, 401); ok('a bad sign-in is refused');
   const { nurse } = await call('/app/nurse/link', { method: 'POST', body: { token: 'good' } });
@@ -121,6 +125,7 @@ try {
   // Leave the test database as it was.
   await db().query('DELETE FROM shift_checks WHERE booking_id = ?', [s.booking_id]);
   await db().query('DELETE FROM nurse_shifts WHERE booking_id = ?', [s.booking_id]);
+  for (const row of earlier) await db().query('INSERT INTO nurse_shifts SET ?', [row]);
   await db().query('DELETE FROM nurse_alerts WHERE booking_id = ?', [s.booking_id]);
   await db().query('DELETE FROM nurse_pin_tries WHERE booking_id = ?', [s.booking_id]).catch(() => {});
   await db().query('UPDATE professionals SET phone = ? WHERE id = ?', [p.phone, p.id]);

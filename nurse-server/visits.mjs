@@ -2,8 +2,7 @@
 import { db, devicesOf, inboxAdd, addDays, absMin, pinOpensAbs, fromMin, fmtTime, fmtDateRuns, visitPin, PIN_OPENS_BEFORE_MIN, REMIND_BEFORE_MIN, OVERDUE_AFTER_MIN, fail, json } from './lib.mjs';
 
 
-// A visit ended without both PINs blocks her next check-in. Visits older than this many days no longer count.
-const PENDING_DAYS = 7;
+// A visit ended without both PINs blocks her next check-in, however long ago it was.
 
 // The first of her visits, starting before `s` (date, start), that is still missing a PIN; null when there is none.
 // rows: her visits with date, start, checked_in_at, checked_out_at and family.
@@ -12,8 +11,8 @@ function unfinishedBefore(rows, s) {
   return r ? { family: r.family ?? 'Family', date: r.date, pin: r.checked_in_at ? 'check-out' : 'check-in' } : null;
 }
 
-// Her visits from the last PENDING_DAYS days still missing a PIN, yesterday's (a night shift may still be going), and
-// the next 2 weeks. step: 'check-in' | 'check-out' | 'done'. open: the PIN can be entered now. pending: the shift has
+// Her earlier visits still missing a PIN (a night shift from yesterday may still be going), today's and the next 2
+// weeks. step: 'check-in' | 'check-out' | 'done'. open: the PIN can be entered now. pending: the shift has
 // ended and this PIN was never entered. blockedBy: an earlier visit still missing a PIN, so check-in waits for it.
 export async function nurseVisits(nurseId, now) {
   const [rows] = await db().query(`SELECT s.booking_id, s.date, s.start, s.end, s.shift_type, s.customer_id, s.original_nurse_id, op.name AS cover_name,
@@ -22,7 +21,8 @@ export async function nurseVisits(nurseId, now) {
     LEFT JOIN nurse_arrivals ar ON ar.booking_id = s.booking_id AND ar.date = s.date
     LEFT JOIN customers cu ON cu.id = s.customer_id LEFT JOIN bookings b ON b.id = s.booking_id
     LEFT JOIN professionals op ON op.id = s.original_nurse_id
-    WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? AND (b.status IS NULL OR b.status <> 'cancelled' OR c.checked_in_at IS NOT NULL) ORDER BY s.date, s.start`, [nurseId, addDays(now.date, -PENDING_DAYS), addDays(now.date, 14)]);
+    WHERE s.nurse_id = ? AND s.date <= ? AND (s.date >= ? OR c.checked_out_at IS NULL)
+      AND (b.status IS NULL OR b.status <> 'cancelled' OR c.checked_in_at IS NOT NULL) ORDER BY s.date, s.start`, [nurseId, addDays(now.date, 14), now.date]);
   const nowAbs = absMin(now.date, now.time);
   return rows.map((r) => {
     const s = { date: r.date, start: r.start, end: r.end };
@@ -41,9 +41,7 @@ export async function nurseVisits(nurseId, now) {
       pending: ended && step !== 'done' ? step : null,
       blockedBy: step === 'check-in' ? unfinishedBefore(rows, s) : null,
     };
-  })
-    // Earlier days only while a PIN is still missing (or a night shift from yesterday is still going).
-    .filter((v) => v.date >= now.date || v.step !== 'done');
+  });
 }
 
 // The exact spot of the family's home for Client location on Home, when the family saved it with "Use my current
@@ -118,7 +116,8 @@ export async function verifyPin({ bookingId, date, nurseId, pin, step = 'check-i
   if (step === 'check-in' && !c?.checked_in_at) {
     const [mine] = await db().query(`SELECT s.date, s.start, c.checked_in_at, c.checked_out_at, cu.name AS family
       FROM nurse_shifts s LEFT JOIN shift_checks c ON c.booking_id = s.booking_id AND c.date = s.date LEFT JOIN customers cu ON cu.id = s.customer_id
-      LEFT JOIN bookings b ON b.id = s.booking_id WHERE s.nurse_id = ? AND s.date BETWEEN ? AND ? AND (b.status IS NULL OR b.status <> 'cancelled' OR c.checked_in_at IS NOT NULL) ORDER BY s.date, s.start`, [nurseId, addDays(date, -PENDING_DAYS), date]);
+      LEFT JOIN bookings b ON b.id = s.booking_id WHERE s.nurse_id = ? AND s.date <= ? AND c.checked_out_at IS NULL
+      AND (b.status IS NULL OR b.status <> 'cancelled' OR c.checked_in_at IS NOT NULL) ORDER BY s.date, s.start`, [nurseId, date]);
     const b = unfinishedBefore(mine, s);
     if (b) throw fail(409, `Finish your visit with ${b.family} on ${fmtDateRuns([b.date])} first: its ${b.pin} PIN is still pending.`);
   }

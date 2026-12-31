@@ -31,6 +31,9 @@ const cleanup = async () => {
 };
 await cleanup();
 if (oldShift) await db().query('DELETE FROM nurse_shifts WHERE id = ?', [oldShift.id]);
+// Her earlier visits, set aside for the run: one still missing a PIN would lock every check-in here (no cut-off).
+const [earlier] = await db().query("SELECT * FROM nurse_shifts WHERE nurse_id = ? AND date < '2030-03-10'", [p.id]);
+if (earlier.length) await db().query('DELETE FROM nurse_shifts WHERE id IN (?)', [earlier.map((s) => s.id)]);
 await db().query("INSERT INTO customers (id, name, mobile, state) VALUES (?, 'Live Test Family', '9000000002', '{}')", [FAM]);
 await db().query(`INSERT INTO bookings (id, customer_id, type, service_id, pro_id, status, created_at, data)
   VALUES (?, ?, 'nurse', 'test', ?, 'confirmed', '2030-03-01', ?)`, [BOOK, FAM, p.id, JSON.stringify({ address: { line1: 'Test road', ...HOME } })]);
@@ -240,6 +243,14 @@ try {
   assert.equal((await visitOn('2030-03-12')).pending, 'check-out'); ok('late check-in: check-out pending next');
   assert.equal((await check('2030-03-12', 'check-out')).ok, true);
   assert.equal((await check('2030-03-13', 'check-in')).ok, true); ok('both PINs in: next check-in accepted');
+  // No cut-off: a visit 12 days back still missing its check-out stays on Home and locks the next check-in.
+  await db().query("INSERT INTO nurse_shifts (nurse_id, date, start, end, shift_type, customer_id, booking_id) VALUES (?, '2030-03-25', '10:00', '14:00', 'day', ?, ?)", [p.id, FAM, BOOK]);
+  await at('2030-03-25T09:30');
+  assert.equal((await visitOn('2030-03-13')).pending, 'check-out'); ok('12 days later: the missing check-out still pending');
+  assert.equal((await visitOn('2030-03-25')).blockedBy.date, '2030-03-13');
+  assert.equal((await check('2030-03-25', 'check-in')).status, 409); ok('12 days later: next check-in still locked');
+  assert.equal((await check('2030-03-13', 'check-out')).ok, true);
+  assert.equal((await check('2030-03-25', 'check-in')).ok, true); ok('old check-out entered: next check-in accepted');
   // Reminders 30 minutes after the start (no check-in) and 30 minutes after the end (no check-out / no check-in at all).
   const { dueAlerts } = await import('./visits.mjs');
   const V = { bookingId: 'X', date: '2030-05-01', start: '09:00', end: '17:00', nurseId: 'N', family: 'F' };
@@ -255,6 +266,7 @@ try {
   fake.close();
   await cleanup();
   if (oldShift) { const { id: _i, ...row } = oldShift; await db().query('INSERT INTO nurse_shifts SET ?', [row]); }
+  for (const row of earlier) await db().query('INSERT INTO nurse_shifts SET ?', [row]);
   if (oldLoc) await db().query('INSERT INTO nurse_locations SET ?', [oldLoc]);
   await db().query('UPDATE professionals SET phone = ? WHERE id = ?', [oldPhone, p.id]);
   await db().end();
