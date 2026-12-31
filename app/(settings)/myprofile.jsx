@@ -10,7 +10,7 @@ import Toast from 'react-native-toast-message';
 import DateTimePicker from "react-native-ui-datepicker";
 import { Icon } from '../../components/Icon';
 import LoadingModal from '../../components/modals/loading';
-import { BackHeader, Button, Card, FIELD_LABEL, IconButton, IconTile, inputBox, M, RADIUS, T, TextField, useAppWidth, useDialog } from '../../components/ui';
+import { BackHeader, Button, Card, FIELD_LABEL, IconButton, IconTile, inputBox, M, PLACEHOLDER, RADIUS, T, TextField, useAppWidth, useDialog } from '../../components/ui';
 import { useBackClose } from '../../components/BackButton';
 import { profileValidationSchema } from '../../constants/validation';
 import { useAuth } from '../../context/authcontext';
@@ -353,9 +353,9 @@ const MyProfile = () => {
                     {/* Read-only only while an approved change is being saved. */}
                     <View pointerEvents={saving ? 'none' : 'auto'}>
                     <Card pad={20} gap={16}>
-                        <Text style={T.titleMedium}>Personal Information</Text>
+                        <Text style={T.titleMedium}>Personal information</Text>
                         <View style={{ backgroundColor: M.surfaceLow, rowGap: 12, paddingVertical: 20, borderRadius: RADIUS.inner, alignItems: 'center', width: '100%' }}>
-                            <Pressable onPress={pickImage} accessibilityRole="button" accessibilityLabel="Upload your image"
+                            <Pressable onPress={pickImage} accessibilityRole="button" accessibilityLabel="Add your photo"
                                 style={{ height: avatarSize, width: avatarSize, borderRadius: avatarSize / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: M.secondaryContainer }}>
                                 {Object.keys(image).length > 0 ? (
                                     <Image style={{ height: avatarSize, width: avatarSize, borderRadius: avatarSize / 2 }} source={{ uri: image.uri }} />
@@ -366,17 +366,20 @@ const MyProfile = () => {
                                 )}
                                 {avatarBadge}
                             </Pressable>
-                            <Text style={[T.bodyMedium, { color: M.onSurface }]}>Upload your image here *</Text>
-                            {imageError && errText('Please select an image to upload')}
+                            <Text style={[T.bodyMedium, { color: M.onSurface }]}>Add your photo *</Text>
+                            {imageError && errText('Add a photo of yourself')}
                         </View>
-                        <TextField label="Full Name *" value={values.fullName} placeholder="Enter your name"
+                        <TextField label="Full name *" value={values.fullName} placeholder="As on your Aadhaar card"
+                            autoCapitalize="words" autoComplete="name" textContentType="name"
                             onChangeText={(text) => setFieldValue('fullName', text)}
                             error={errors?.fullName && touched?.fullName ? errors.fullName : null} />
-                        <TextField label="Mobile Number" prefix="+91" value={phoneNumber} editable={false} helper="Non-editable" />
-                        <TextField label="Email ID *" value={values.email} placeholder="Enter your email" keyboardType="email-address" autoCapitalize="none"
-                            onChangeText={(text) => setFieldValue('email', text)}
+                        <TextField label="Mobile number" prefix="+91" value={phoneNumber} editable={false} helper="Your sign-in number. It cannot be changed here." />
+                        <TextField label="Email *" value={values.email} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none"
+                            autoComplete="email" textContentType="emailAddress" autoCorrect={false}
+                            onChangeText={(text) => setFieldValue('email', text.trim())}
                             error={errors?.email && touched?.email ? errors.email : null} />
-                        <TextField label="Aadhaar Number *" value={values.aadharNumber} placeholder="12-digit number" editable={creating}
+                        <TextField label="Aadhaar number *" value={values.aadharNumber} placeholder="12 digits" editable={creating}
+                            helper={creating ? null : 'It cannot be changed here.'}
                             keyboardType="number-pad" maxLength={12} onChangeText={(text) => setFieldValue('aadharNumber', text.replace(/[^0-9]/g, ''))}
                             error={errors?.aadharNumber && touched?.aadharNumber ? errors.aadharNumber : null} />
                         <View style={{ flexDirection: 'row', columnGap: 16 }}>
@@ -385,7 +388,7 @@ const MyProfile = () => {
                                 <Dropdown
                                     data={genders}
                                     style={[inputBox(genderFocus, errors?.gender && touched?.gender), { paddingHorizontal: 16 }]}
-                                    placeholderStyle={[T.bodyLarge, { color: M.onSurfaceVariant }]}
+                                    placeholderStyle={[T.bodyLarge, { color: PLACEHOLDER }]}
                                     selectedTextStyle={dropdownText}
                                     itemTextStyle={dropdownText}
                                     activeColor={M.secondaryContainer}
@@ -393,7 +396,7 @@ const MyProfile = () => {
                                     renderRightIcon={() => <Icon name="chevron-down" size={20} color={M.onSurfaceVariant} />}
                                     labelField="gender"
                                     valueField="value"
-                                    placeholder={!genderFocus ? 'Select Gender' : ''}
+                                    placeholder="Select"
                                     value={values.gender}
                                     onFocus={() => setGenderFocus(true)}
                                     onBlur={() => setGenderFocus(false)}
@@ -405,14 +408,14 @@ const MyProfile = () => {
                                 {errors?.gender && touched?.gender && errText(errors.gender)}
                             </View>
                             <View style={{ flex: 1, rowGap: 8 }}>
-                                <Text style={FIELD_LABEL}>Date of Birth *</Text>
+                                <Text style={FIELD_LABEL}>Date of birth *</Text>
                                 <Pressable
                                     onPress={() => setOpen(!open)}
                                     accessibilityRole="button"
-                                    accessibilityLabel="Date of Birth"
+                                    accessibilityLabel={`Date of birth${date ? `, ${dayjs(date).format('D MMMM YYYY')}` : ''}`}
                                     style={[inputBox(open, errors?.dob && touched?.dob), { paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
                                 >
-                                    <Text style={[T.bodyLarge, T.number, { color: date ? M.onSurface : M.onSurfaceVariant }]}>
+                                    <Text style={[T.bodyLarge, T.number, { color: date ? M.onSurface : PLACEHOLDER }]}>
                                         {date ? dayjs(date).format("DD-MM-YYYY") : "dd-mm-yyyy"}
                                     </Text>
                                     <Icon name="calendar" size={20} color={M.onSurfaceVariant} />
@@ -451,23 +454,22 @@ const MyProfile = () => {
                         )}
                     </Card>
                     <Card pad={20} gap={16} style={{ marginTop: 16 }}>
-                        <Text style={T.titleMedium}>Professional Information</Text>
-                        <TextField label="Qualification *" value={values.qualification} placeholder="For example: GNM, B.Sc Nursing"
+                        <Text style={T.titleMedium}>Professional information</Text>
+                        <TextField label="Qualification *" value={values.qualification} placeholder="e.g. GNM, B.Sc Nursing"
                             onChangeText={(text) => setFieldValue('qualification', text)}
                             error={errors?.qualification && touched?.qualification ? errors.qualification : null} />
-                        <View style={{ flexDirection: 'row', columnGap: 16 }}>
-                            <TextField label="Specialization *" value={values.specialization} placeholder="Newborn care" style={{ flex: 1 }}
-                                onChangeText={(text) => setFieldValue('specialization', text)}
-                                error={errors?.specialization && touched?.specialization ? errors.specialization : null} />
-                            <TextField label="Experience *" value={values.experience} placeholder="Years" maxLength={2} keyboardType='number-pad' style={{ flex: 1 }}
-                                onChangeText={(text) => {
-                                    const sanitized = text.replace(/[^0-9]/g, '');
-                                    setFieldValue('experience', sanitized)
-                                    if (sanitized.length === 2) Keyboard.dismiss();
-                                }}
-                                error={errors?.experience && touched?.experience ? errors.experience : null} />
-                        </View>
-                        <TextField label="Address *" value={values.address} placeholder="House, street, area, city" multiline numberOfLines={4}
+                        <TextField label="Specialization *" value={values.specialization} placeholder="e.g. Newborn care, NICU"
+                            onChangeText={(text) => setFieldValue('specialization', text)}
+                            error={errors?.specialization && touched?.specialization ? errors.specialization : null} />
+                        <TextField label="Experience *" value={values.experience} placeholder="e.g. 3" suffix="years" maxLength={2} keyboardType='number-pad'
+                            onChangeText={(text) => {
+                                const sanitized = text.replace(/[^0-9]/g, '');
+                                setFieldValue('experience', sanitized)
+                                if (sanitized.length === 2) Keyboard.dismiss();
+                            }}
+                            error={errors?.experience && touched?.experience ? errors.experience : null} />
+                        <TextField label="Address *" value={values.address} placeholder="House no., street, area, city, PIN code" multiline numberOfLines={4}
+                            autoComplete="street-address" textContentType="fullStreetAddress"
                             onChangeText={(text) => setFieldValue('address', text)}
                             error={errors?.address && touched?.address ? errors.address : null} />
                         <View style={{ rowGap: 8 }}>
@@ -491,7 +493,7 @@ const MyProfile = () => {
                         ))}
                         {documentError && errText('Select at least one document')}
                         {(imageError) && (
-                            <Text style={[T.bodyMedium, { color: M.error, textAlign: 'center' }]}>Some required fields are missing!</Text>
+                            <Text style={[T.bodyMedium, { color: M.error, textAlign: 'center' }]}>Add your photo at the top of the form.</Text>
                         )}
                     </Card>
                     </View>
