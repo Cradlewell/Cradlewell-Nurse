@@ -78,6 +78,7 @@ const OtpInputBox = ({
                 return (
                     <TextInput
                         key={index}
+                        underlineColorAndroid="transparent"
                         ref={(el) => { inputs.current[index] = el; }}
                         autoFocus={autoFocus && index === 0}
                         value={codes[index]} // Value now comes from internal state

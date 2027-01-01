@@ -152,7 +152,7 @@ export default function LeaveRequest() {
 
                     <View>
                         <Label>Reason</Label>
-                        <TextInput value={reason} onChangeText={(t) => { setReason(t); setError(null); }} multiline maxLength={300}
+                        <TextInput underlineColorAndroid="transparent" value={reason} onChangeText={(t) => { setReason(t); setError(null); }} multiline maxLength={300}
                             onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} accessibilityLabel="Reason"
                             placeholder="For example: family function, fever, hospital visit" placeholderTextColor={M.onSurfaceVariant}
                             style={[T.bodyLarge, { backgroundColor: M.surfaceLowest, borderRadius: RADIUS.inner, borderWidth: focused ? 2 : 1, borderColor: focused ? M.primary : M.outline,

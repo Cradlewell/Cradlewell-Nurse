@@ -90,6 +90,7 @@ const Index = () => {
                                     <Text style={[T.bodyLarge, { color: M.onSurface }]}>+91</Text>
                                 </View>
                                 <TextInput
+                                    underlineColorAndroid="transparent"
                                     maxLength={10}
                                     style={[T.bodyLarge, { flex: 1, height: '100%', paddingHorizontal: 16, color: M.onSurface }]}
                                     keyboardType="phone-pad"

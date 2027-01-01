@@ -332,6 +332,7 @@ export default function Chat() {
                         </Pressable>
                     )}
                     <TextInput
+                        underlineColorAndroid="transparent"
                         value={text}
                         onChangeText={setText}
                         placeholder="Message"

@@ -241,15 +241,15 @@ export function ListRow({ icon, title, subtitle, onPress, trailing, last = false
 }
 
 // An icon + text line inside a card (time, place, phone).
-// Material outlined text field: its label above (optional: a screen may put its own heading over it), 56 high, 1px outline
-// (2px primary when focused: the 2nd pixel is an outline, so nothing inside moves), error text under it.
+// Material outlined text field: its label above (optional: a screen may put its own heading over it), 56 high, 1px border
+// (2px primary when focused; the box grows 1px outwards, so nothing inside or around it moves), error text under it.
 export const FIELD_LABEL = [T.labelLarge, { color: M.onSurface }];
 export const PLACEHOLDER = '#697686'; // hint text: lighter than typed text, still 4.6:1 on white
 export const inputBox = (focused, error) => {
     const ring = error ? M.error : focused ? M.primary : null;
     return {
-        minHeight: 56, borderRadius: RADIUS.inner, backgroundColor: M.surfaceLowest, borderWidth: 1, borderColor: ring ?? M.outline,
-        ...(ring && { outlineWidth: 1, outlineStyle: 'solid', outlineColor: ring, outlineOffset: 0 }),
+        minHeight: ring ? 58 : 56, margin: ring ? -1 : 0, borderRadius: RADIUS.inner, backgroundColor: M.surfaceLowest,
+        borderWidth: ring ? 2 : 1, borderColor: ring ?? M.outline,
     };
 };
 export function TextField({ label, error, helper, prefix, suffix, editable = true, multiline, style, ...input }) {
@@ -270,9 +270,10 @@ export function TextField({ label, error, helper, prefix, suffix, editable = tru
                     multiline={multiline}
                     textAlignVertical={multiline ? 'top' : 'center'}
                     placeholderTextColor={PLACEHOLDER}
+                    underlineColorAndroid="transparent"
                     onFocus={() => setFocused(true)}
                     onBlur={() => setFocused(false)}
-                    // outlineStyle none: the browser's own focus ring would sit on top of the field's border (web).
+                    // No second line inside the box: Android's own underline is hidden above, the browser's focus ring here (web).
                     style={[T.bodyLarge, { flex: 1, paddingHorizontal: 16, paddingVertical: multiline ? 14 : 0, minHeight: multiline ? 112 : 52, color: editable ? M.onSurface : M.onSurfaceVariant },
                         Platform.OS === 'web' && { outlineStyle: 'none' }]}
                 />
