@@ -113,7 +113,10 @@ safe, so please keep your phone locked and never share your OTP.</p>
 <ul>
 <li>ask what information we hold about you, and who we shared it with;</li>
 <li>correct it (you can change most of your profile in the app; changes are checked by Cradlewell first);</li>
-<li>ask us to delete it, unless the law or an open payment or dispute needs us to keep it;</li>
+<li>delete your account and your data: in the app (Profile, Delete my account), or at
+https://nurse.cradlewell.com/delete-account with your mobile number. If you have visits coming up, the care team hands
+them to another nurse first, and your account is deleted within 7 days. We keep only what the law or an open payment or
+dispute needs;</li>
 <li>withdraw your consent, for example by switching location off or closing your account. Some parts of the app will
 then stop working, and you may not be able to take visits;</li>
 <li>nominate someone to act for you if you cannot;</li>

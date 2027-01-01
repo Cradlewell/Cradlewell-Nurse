@@ -141,7 +141,7 @@ const Verification = () => {
                     keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={false}
                 >
-                    <View style={{ rowGap: 8, alignSelf: 'stretch', marginTop: 16 }}>
+                    <View style={{ rowGap: 8, alignSelf: 'stretch', marginTop: 64 }}>
                         <IconTile name="shield" tone="primary" size={56} square />
                         <Text style={[T.headlineMedium, { fontFamily: 'jakartaBold', marginTop: 16 }]} accessibilityRole="header">Verify your number</Text>
                         <Text style={[T.bodyLarge, { color: M.onSurfaceVariant }]}>

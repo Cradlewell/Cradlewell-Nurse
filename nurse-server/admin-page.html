@@ -415,6 +415,10 @@
     <section id="nurses" class="list-page" hidden>
       <div class="head"><div><h1>Nurses</h1><p class="sub" id="nu-sub">Active nurses in the Cradlewell dashboard.</p></div>
         <div class="toolbar"><label class="sr" for="nu-month">Month</label><input type="month" id="nu-month"></div></div>
+      <div class="card" id="dr-card" hidden style="margin-bottom:16px">
+        <div class="card-head"><h2>Asked to delete their account</h2></div>
+        <p class="sub" style="margin:0 0 8px">These nurses asked in the nurse app to delete their account. Give their upcoming visits to another nurse, then remove them in the Cradlewell dashboard (Nurses, Remove) within 7 days: their data here is then deleted by itself. Dismiss only if the nurse tells you she wants to stay.</p>
+        <ul class="rows" id="dr-rows"></ul></div>
       <div class="card" id="si-card" hidden style="margin-bottom:16px">
         <div class="card-head"><h2>Sign-ins to confirm</h2></div>
         <p class="sub" style="margin:0 0 8px">First sign-in to the nurse app for these nurses. Confirm only if the nurse tells you she signed in herself. Reject frees her details for her own sign-in.</p>
@@ -856,8 +860,23 @@ function renderNurses() {
 // First sign-ins waiting for confirmation (the mobile number came from her phone, so the care team checks with her).
 async function loadSignins() {
   try {
-    const [{ signins }, { nurses }] = await Promise.all([api('/api/admin/signins'), api('/api/admin/new-nurses')]);
-    counts.nurses = signins.length; counts.new = nurses.length; menu();
+    const [{ signins }, { nurses }, { requests }] = await Promise.all([api('/api/admin/signins'), api('/api/admin/new-nurses'), api('/api/admin/delete-requests')]);
+    counts.nurses = signins.length + requests.length; counts.new = nurses.length; menu();
+    $('dr-card').hidden = !requests.length;
+    $('dr-rows').replaceChildren(...requests.map((x) => {
+      const li = el('li'), g = el('div', 'grow'), act = el('div', 'actions');
+      g.append(el('b', null, x.name + ' (' + x.nurseId + ')'), el('small', null, 'Asked ' + when(x.requestedAt)));
+      const b = el('button', 'btn', 'Dismiss'); b.type = 'button';
+      b.onclick = async () => {
+        if (!confirm('Dismiss the delete request of ' + x.name + '? Do this only if she told you she wants to stay.')) return;
+        b.disabled = true;
+        try { await post('/api/admin/delete-requests/dismiss', { nurseId: x.nurseId }); error(''); } catch (e) { error(e.message); }
+        loadSignins();
+      };
+      act.append(b);
+      li.append(el('div', 'avatar sm', initials(x.name)), g, act);
+      return li;
+    }));
     if (!nurses.length) $('nn-rows').replaceChildren(el('li', 'empty', 'No new nurses waiting. A nurse shows up here when she creates her profile in the nurse app.'));
     else $('nn-rows').replaceChildren(...nurses.map((x) => {
       const li = el('li'), g = el('div', 'grow');

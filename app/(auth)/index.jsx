@@ -77,7 +77,7 @@ const Index = () => {
                     keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={false}
                 >
-                    <View style={{ marginTop: 48, rowGap: 8 }}>
+                    <View style={{ marginTop: 96, rowGap: 8 }}>
                         <View style={{ width: 64, height: 64, borderRadius: 18, backgroundColor: M.primary, alignItems: 'center', justifyContent: 'center' }}>
                             <Image source={require('../../assets/images/cradle.png')} contentFit="contain" style={{ width: 48, height: 48 }} accessibilityLabel="Cradlewell" />
                         </View>

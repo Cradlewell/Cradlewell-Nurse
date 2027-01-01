@@ -1,10 +1,12 @@
 // Profile: the nurse's photo, name and Cradlewell ID (from the Cradlewell server), her account screens,
-// support and policies, and Log out. Editing her details needs the care team's approval (see myprofile.jsx).
+// support and policies, Log out and Delete my account (Google Play needs it; the server deletes, or asks the care team to:
+// see nurse-server/signin.mjs deleteAccount). Editing her details needs the care team's approval (see myprofile.jsx).
 import Constants from "expo-constants";
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import Toast from 'react-native-toast-message';
 import { useCradlewellVisits } from '../../components/CradlewellVisits';
 import { Icon } from '../../components/Icon';
 import ModableModal from '../../components/modals/modable';
@@ -26,6 +28,8 @@ export default function Profile() {
     const { nurseLogout } = useAuth();
     const { data } = useCradlewellVisits();
     const [logoutOpen, setLogoutOpen] = useState(false);
+    const [deleteOpen, setDeleteOpen] = useState(false);
+    const [deleted, setDeleted] = useState(''); // the server's answer, shown before she is signed out
     const [help, setHelp] = useState({});
     const [photo, setPhoto] = useState(null);
     const version = Constants.expoConfig?.version ?? '1.0.0';
@@ -41,6 +45,15 @@ export default function Profile() {
         setLogoutOpen(false);
         await nurseLogout();
         router.replace('/(auth)');
+    };
+    const deleteAccount = async () => {
+        setDeleteOpen(false);
+        try {
+            const r = await AxiosServices.request('/nurse/delete-account', 'POST');
+            setDeleted(r?.data?.message ?? 'Your account has been deleted.');
+        } catch (e) {
+            Toast.show({ type: 'error', text1: 'Could not delete your account', text2: e?.response?.data?.message ?? e.message });
+        }
     };
     const policy = (headerTxt) => () => router.navigate({ pathname: '/otherinfo', params: { headerTxt } });
 
@@ -83,13 +96,20 @@ export default function Profile() {
                     ['lock', 'Privacy Policy', null, policy('Privacy Policy'), 'secondary'],
                 ]} />
 
-                <Rows items={[['log-out', 'Log out', null, () => setLogoutOpen(true), 'error', true]]} />
+                <Rows items={[
+                    ['log-out', 'Log out', null, () => setLogoutOpen(true), 'error', true],
+                    ['delete', 'Delete my account', null, () => setDeleteOpen(true), 'error', true],
+                ]} />
 
                 <View style={{ alignItems: 'center', rowGap: 2, paddingTop: 4 }}>
                     <Text style={T.bodyMedium}>Cradlewell Nurse · Version {version}</Text>
                 </View>
             </ScrollView>
             <ModableModal visible={logoutOpen} setModalVisible={setLogoutOpen} onSubmit={logout} title='Log out?' description="You will need your mobile number and a code to sign in again." btnOneTitle='Log out' btnTwoTitle='Cancel' />
+            <ModableModal visible={deleteOpen} setModalVisible={setDeleteOpen} onSubmit={deleteAccount} title='Delete your account?'
+                description="Your account, profile, Aadhaar number, photo, documents and requests will be deleted, and you will be signed out. Families' visit records are kept as the Privacy Policy explains. If you have visits coming up, the care team hands them to another nurse first. This cannot be undone."
+                btnOneTitle='Delete' btnTwoTitle='Cancel' />
+            <ModableModal visible={!!deleted} onSubmit={logout} title='Account deletion' description={deleted} btnOneTitle='OK' />
         </View>
     );
 }

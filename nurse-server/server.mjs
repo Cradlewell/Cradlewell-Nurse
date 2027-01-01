@@ -58,7 +58,8 @@ import { trackingState, saveLocation, chatList, chatRead, chatSend, chatSendFile
 import { travelSetup, myBills, uploadBill, removeBill, submitDay, billPhoto, adminWeek, decideBill, markPaid, ocrPass, travelReminderPass, sendRequest, decideRequest, requestPhoto } from './travel.mjs';
 import { adminOnly, signedIn, rightLogin, sessionCookie, signOutCookie, passOk, frameAncestors, ADMIN_PAGE, LOGIN_PAGE } from './admin.mjs';
 import { removedNursesPass } from './removed-nurses.mjs';
-import { photoBackfill, signinSetup, nurseRoute, isLocalToken, accountForToken, newNurses, decideNewNurse, lastTestCode } from './signin.mjs';
+import { photoBackfill, signinSetup, nurseRoute, isLocalToken, accountForToken, newNurses, decideNewNurse, lastTestCode, deleteRequests, dismissDeleteRequest } from './signin.mjs';
+const DELETE_PAGE = readFileSync(new URL('./delete-account.html', import.meta.url), 'utf8');
 
 const PORT = Number(process.env.PORT || 5180);
 const FAVICON = readFileSync(new URL('./favicon.png', import.meta.url));
@@ -453,6 +454,9 @@ const routes = {
   // New nurses who signed up in the app with an SMS code (signin.mjs), waiting for approval.
   'GET /api/admin/new-nurses': async ({ req }) => { adminOnly(req); return newNurses(); },
   'POST /api/admin/new-nurses/decide': async ({ req, body }) => { adminOnly(req, true); return decideNewNurse(body, addNurse); },
+  // Approved nurses who asked to delete their account in the app or at /delete-account (signin.mjs).
+  'GET /api/admin/delete-requests': async ({ req }) => { adminOnly(req); return deleteRequests(); },
+  'POST /api/admin/delete-requests/dismiss': async ({ req, body }) => { adminOnly(req, true); return dismissDeleteRequest(body); },
   'POST /api/admin/visit-pin/unlock': async ({ req, body }) => { adminOnly(req, true); return unlockPin(body); },
   'GET /api/admin/profile-changes': async ({ req }) => { adminOnly(req); return { changes: await allChanges() }; },
   'POST /api/admin/profile-changes/decide': async ({ req, body }) => { adminOnly(req, true); return decideChange(body, now()); },
@@ -571,6 +575,11 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
     return res.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${privacy ? 'Privacy Policy' : 'Terms & Conditions'} · Cradlewell Nurse</title><link rel="icon" type="image/png" href="/favicon.png">
 <body style="margin:0;font-family:system-ui,sans-serif;background:#F8FAFD;color:#1A2230;line-height:1.55"><main style="max-width:760px;margin:0 auto;padding:32px 20px 48px">${privacy ? POLICIES.PRIVACY_POLICY : POLICIES.TERMS}</main></body></html>`);
+  }
+  // Google Play's account deletion link: a nurse deletes her account with her mobile number and an SMS code.
+  if (req.method === 'GET' && url.pathname === '/delete-account') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' });
+    return res.end(DELETE_PAGE);
   }
   // Start page (only while the app has no web build; then also at /server): shows the server is running.
   if (req.method === 'GET' && (url.pathname === '/server' || (url.pathname === '/' && !webBuilt()))) {

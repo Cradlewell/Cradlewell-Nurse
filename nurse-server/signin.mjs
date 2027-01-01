@@ -83,6 +83,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS nurse_sms_codes (
     phone CHAR(10) PRIMARY KEY, code_hash CHAR(43) NOT NULL, tries INT NOT NULL DEFAULT 0, sent_count INT NOT NULL DEFAULT 1,
     sent_at BIGINT NOT NULL, expires_at BIGINT NOT NULL)`,
+  // Approved nurses who asked to delete their account (deleteAccount), until the care team removes them in the Cradlewell
+  // dashboard; the row then goes with the rest of her data (removed-nurses.mjs), or when the care team dismisses it.
+  `CREATE TABLE IF NOT EXISTS nurse_delete_requests (
+    nurse_id VARCHAR(20) PRIMARY KEY, name VARCHAR(80) NOT NULL, requested_at DATETIME NOT NULL)`,
 ];
 export async function signinSetup() {
   for (const sql of SCHEMA) await db().query(sql);
@@ -103,6 +107,12 @@ const codeHash = (phone, code) => createHmac('sha256', process.env.NURSE_TOKEN_S
 const sameHash = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const testCodes = new Map();
 export const lastTestCode = (phone) => testCodes.get(phone) ?? null;
+// Google Play's reviewers cannot receive our SMS: NURSE_REVIEW_PHONE (10 digits) signs in with the fixed code
+// NURSE_REVIEW_CODE (4 digits) and no SMS is sent. Both unset: off. Tries are limited like any code.
+const reviewCode = (phone) => {
+  const c = String(process.env.NURSE_REVIEW_CODE ?? '');
+  return phone === mobile10(process.env.NURSE_REVIEW_PHONE ?? '') && /^\d{4}$/.test(c) ? c : null;
+};
 
 async function sms(phone, code) {
   if (process.env.NURSE_SMS_TEST === '1') { testCodes.set(phone, code); return; }
@@ -151,8 +161,9 @@ async function sendCode(phone, ip) {
   const count = row && now - row.sent_at < 3600e3 ? row.sent_count + 1 : 1;
   if (count > 10) throw fail(429, 'Too many codes sent to this number. Please try again in an hour.');
   limit(`sms|${ip}`, 20, 3600e3, 'Too many codes asked for from this network. Please try again in an hour.');
-  smsBudget();
-  const code = String(randomInt(10000)).padStart(4, '0');
+  const review = reviewCode(phone);
+  if (!review) smsBudget();
+  const code = review ?? String(randomInt(10000)).padStart(4, '0');
   const fresh = [codeHash(phone, code), count, now, now + CODE_MIN * 60e3];
   // Claimed in one database step first, so two taps at once send one SMS.
   if (row) {
@@ -164,7 +175,7 @@ async function sendCode(phone, ip) {
       throw e;
     }
   }
-  try { await sms(phone, code); } catch (e) {
+  try { if (!review) await sms(phone, code); } catch (e) {
     // Not sent: the number is as it was (an earlier code still works, and she can ask again at once).
     if (row) await db().query('UPDATE nurse_sms_codes SET code_hash = ?, tries = ?, sent_count = ?, sent_at = ?, expires_at = ? WHERE phone = ? AND sent_at = ?', [row.code_hash, row.tries, row.sent_count, row.sent_at, row.expires_at, phone, now]);
     else await db().query('DELETE FROM nurse_sms_codes WHERE phone = ? AND sent_at = ?', [phone, now]);
@@ -298,6 +309,46 @@ async function resend(req) {
   if (s.verified) throw fail(400, 'You are already signed in.');
   await sendCode(s.phone, clientIp(req));
   return { message: 'OTP sent' };
+}
+
+// POST /nurse/delete-account: from the app's Profile, or the page /delete-account after an SMS code. She is signed out on
+// every phone. A nurse the care team has not added (new, waiting or rejected): her account, profile, Aadhaar number, photo,
+// documents and SMS code go at once. An approved nurse: her request is kept for the care team (nurse admin, Nurses), who
+// remove her in the Cradlewell dashboard once her visits have another nurse; removed-nurses.mjs then deletes everything
+// this server keeps about her. Families' visit records stay there, as the Privacy Policy says.
+async function deleteAccount(req) {
+  const s = await sessionOf(req);
+  const c = await db().getConnection();
+  try {
+    const [[l]] = await c.query("SELECT GET_LOCK('nurse_accounts', 10) AS ok");
+    if (!l.ok) throw fail(503, 'Busy, please try again.');
+    const [[a]] = await c.query('SELECT * FROM nurse_accounts WHERE phone = ?', [s.phone]);
+    const [[n]] = a?.nurse_id ? await c.query("SELECT id, name FROM professionals WHERE id = ? AND kind = 'nurse'", [a.nurse_id]) : [[]];
+    if (n) await c.query('INSERT IGNORE INTO nurse_delete_requests (nurse_id, name, requested_at) VALUES (?,?,NOW())', [n.id, n.name]);
+    else {
+      const [files] = a ? await c.query('SELECT id, disk FROM nurse_account_files WHERE account_id = ?', [a.id]) : [[]];
+      if (a) await c.query('DELETE FROM nurse_accounts WHERE id = ?', [a.id]);
+      await c.query('DELETE FROM nurse_sms_codes WHERE phone = ?', [s.phone]);
+      await dropFiles(files);
+    }
+    await c.query('DELETE FROM nurse_sessions WHERE phone = ?', [s.phone]);
+    return n ? { done: false, message: 'Your request to delete your account has been sent. The Cradlewell care team will delete your account and data within 7 days, after your upcoming visits are handed over.' }
+      : { done: true, message: 'Your account and your data have been deleted.' };
+  } finally {
+    await c.query("SELECT RELEASE_LOCK('nurse_accounts')").catch(() => {});
+    c.release();
+  }
+}
+
+// For the care team: approved nurses who asked to delete their account. { requests: [{ nurseId, name, requestedAt }] }
+export async function deleteRequests() {
+  const [rows] = await db().query('SELECT nurse_id, name, requested_at FROM nurse_delete_requests ORDER BY requested_at');
+  return { requests: rows.map((r) => ({ nurseId: r.nurse_id, name: r.name, requestedAt: r.requested_at })) };
+}
+// { nurseId }: she changed her mind (the care team spoke with her). Removing her in the Cradlewell dashboard needs no call.
+export async function dismissDeleteRequest(body) {
+  await db().query('DELETE FROM nurse_delete_requests WHERE nurse_id = ?', [String(body?.nurseId ?? '')]);
+  return { ok: true };
 }
 
 // --- her profile --------------------------------------------------------------------------------------------------------
@@ -478,6 +529,7 @@ const ROUTES = {
   'PUT /nurse/edit-nurse-profile': async (req) => { await sessionOf(req); await drain(req, PROFILE_MAX); return applyChange(req); },
   'GET /nurse/get-settings': async (req) => { await sessionOf(req); return { contactSupport: process.env.NURSE_SUPPORT_PHONE ?? '', emailSupport: process.env.NURSE_SUPPORT_EMAIL ?? '' }; },
   'GET /nurse/nurse-notifications': async (req) => { await sessionOf(req); return { notifications: [], unreadCount: 0 }; },
+  'POST /nurse/delete-account': async (req) => { await drain(req, SMALL); return deleteAccount(req); },
 };
 
 // Answers a request to /nurse/... or /nurse-files/...; false for any other address.

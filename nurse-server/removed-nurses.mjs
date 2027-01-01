@@ -16,7 +16,7 @@ const CHILDREN = [
 ];
 const TABLES = ['nurse_leave_requests', 'nurse_travel_requests', 'nurse_travel_bills', 'nurse_edit_requests', 'chat_messages',
   'nurse_signin_users', 'nurse_app_links', 'nurse_inbox', 'nurse_alerts', 'nurse_attendance', 'nurse_attendance_start',
-  'nurse_app_errors', 'nurse_locations'];
+  'nurse_app_errors', 'nurse_locations', 'nurse_delete_requests'];
 
 // Answers the ids of the nurses whose data went (empty when there was none).
 export async function removedNursesPass() {

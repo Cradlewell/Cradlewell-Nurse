@@ -13,8 +13,8 @@ const { db } = await import('./lib.mjs');
 await (await import('./signin.mjs')).signinSetup(); // its tables, for the clean-up before the server starts
 
 const [[p]] = await db().query("SELECT id, name, phone, email FROM professionals WHERE kind = 'nurse' AND active = 1 ORDER BY id LIMIT 1");
-const KNOWN = '9000000088', NEW = '9000000099', NEW_EMAIL = 'signin.new@example.test';
-const PHONES = [KNOWN, NEW];
+const KNOWN = '9000000088', NEW = '9000000099', NEW_EMAIL = 'signin.new@example.test', REVIEW = '9000000077', GONE = '9000000066';
+const PHONES = [KNOWN, NEW, REVIEW, GONE];
 const clean = async () => {
   const [acc] = await db().query('SELECT id FROM nurse_accounts WHERE phone IN (?)', [PHONES]);
   if (acc.length) await db().query('DELETE FROM nurse_account_files WHERE account_id IN (?)', [acc.map((a) => a.id)]);
@@ -31,7 +31,8 @@ const MAIN_DIR = join(TMP, 'main'), FILES_DIR = join(TMP, 'files');
 const PORT = 5184, ADMIN_PW = 'signin-test-admin-pw', BASE = `http://localhost:${PORT}`;
 const env = { ...process.env, PORT: String(PORT), NURSE_SMS_TEST: '1', NURSE_PUSH_TEST: '1', NURSE_BACKEND_URL: 'http://localhost:5199',
   CRADLEWELL_DIR: MAIN_DIR, NURSE_FILES_DIR: FILES_DIR, NURSE_UPLOADS_DIR: join(TMP, 'changes'), NURSE_ADMIN_PASSWORD: ADMIN_PW,
-  NURSE_ADMIN_EMAIL: '', NURSE_SUPPORT_PHONE: '9000000011', NURSE_SUPPORT_EMAIL: 'help@example.test' };
+  NURSE_ADMIN_EMAIL: '', NURSE_SUPPORT_PHONE: '9000000011', NURSE_SUPPORT_EMAIL: 'help@example.test',
+  NURSE_REVIEW_PHONE: REVIEW, NURSE_REVIEW_CODE: '2468' };
 delete env.NURSE_LINK_TRUST_APP;
 const server = spawn(process.execPath, ['server.mjs'], { stdio: ['ignore', 'pipe', 'inherit'], env });
 await new Promise((ok) => server.stdout.on('data', (x) => String(x).includes('Nurse server on') && ok()));
@@ -156,11 +157,35 @@ try {
   const right = await code(KNOWN), other = String((Number(right) + 1) % 10000).padStart(4, '0');
   for (let i = 0; i < 5; i++) await call('/nurse/verify-otp', { method: 'POST', token: t3, fields: { otp: other } });
   assert.equal((await call('/nurse/verify-otp', { method: 'POST', token: t3, fields: { otp: right } })).status, 429); ok('after 5 wrong codes even the right one is refused');
+
+  // Google Play's reviewers: a fixed number signs in with a fixed code, and no SMS is sent.
+  const tr = (await call('/nurse/login', { method: 'POST', fields: { phoneNumber: REVIEW } })).token;
+  assert.equal(await code(REVIEW), null); ok('review number: no SMS is sent');
+  assert.equal((await call('/nurse/verify-otp', { method: 'POST', token: tr, fields: { otp: '1357' } })).status, 400); ok('review number: a wrong code is refused');
+  assert.equal((await call('/nurse/verify-otp', { method: 'POST', token: tr, fields: { otp: '2468' } })).status, 200); ok('review number: signs in with the fixed code');
+
+  // Delete my account: a nurse the care team has not added goes at once, with her sign-ins.
+  const tg = await signIn(GONE);
+  const dg = await call('/nurse/delete-account', { method: 'POST', token: tg });
+  assert.equal(dg.status, 200); assert.equal(dg.done, true); ok('delete account: a new nurse is deleted at once');
+  assert.equal((await db().query('SELECT id FROM nurse_accounts WHERE phone = ?', [GONE]))[0].length, 0); ok('... her account is gone');
+  assert.equal((await call('/nurse/get-nurse', { token: tg })).status, 403); ok('... and she is signed out');
+  // An approved nurse: her request goes to the care team; she is signed out on every phone.
+  await db().query('DELETE FROM nurse_sms_codes WHERE phone = ?', [KNOWN]);
+  const tdel = await signIn(KNOWN);
+  const dk = await call('/nurse/delete-account', { method: 'POST', token: tdel });
+  assert.equal(dk.done, false); assert.match(dk.message, /care team/); ok('delete account: an approved nurse asks the care team');
+  assert.equal((await db().query('SELECT 1 FROM nurse_sessions WHERE phone = ?', [KNOWN]))[0].length, 0); ok('... she is signed out on every phone');
+  assert.deepEqual((await admin('/api/admin/delete-requests')).requests.map((x) => x.nurseId), [p.id]); ok('... the care team sees the request');
+  assert.equal((await json('/api/admin/delete-requests/dismiss', { nurseId: p.id }, ADMIN)).ok, true);
+  assert.equal((await admin('/api/admin/delete-requests')).requests.length, 0); ok('... and can dismiss it');
+  assert.equal((await fetch(`${BASE}/delete-account`)).status, 200); ok('the page /delete-account opens');
   console.log(`\n${passed} passed`);
 } finally {
   server.kill();
   rmSync(TMP, { recursive: true, force: true });
   await clean();
+  await db().query('DELETE FROM nurse_delete_requests WHERE nurse_id = ?', [p.id]);
   await db().query('DELETE FROM nurse_profile_changes WHERE id > ? AND nurse_id IN (?)', [lastChange.id, [p.id, newId ?? '']]);
   await db().query('DELETE FROM nurse_inbox WHERE nurse_id = ?', [newId ?? '']);
   await db().query('UPDATE professionals SET phone = ?, email = ? WHERE id = ?', [p.phone, p.email, p.id]);
