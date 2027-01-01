@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { M, T } from '../../components/ui';
 
 const SHOW_MS = 1600;
+const BRAND_BLUE = '#6488FF'; // the Cradlewell brand blue, also Android's start screen (app.json)
 
 export default function Splash() {
     const insets = useSafeAreaInsets();
@@ -23,13 +24,12 @@ export default function Splash() {
     }, [progress]);
 
     return (
-        <View style={{ flex: 1, backgroundColor: M.primary, paddingTop: insets.top, paddingBottom: insets.bottom + 32, paddingHorizontal: 32 }}>
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', rowGap: 24 }}>
-                <Image source={require('../../assets/images/cradle.png')} contentFit="contain" style={{ width: 140, height: 140 }} accessibilityLabel="Cradlewell" />
-                <View style={{ alignItems: 'center', rowGap: 10 }}>
-                    <Text style={[T.headlineMedium, { color: M.onPrimary, fontFamily: 'jakartaBold' }]} accessibilityRole="header">Cradlewell</Text>
-                    <Text style={[T.labelLarge, { color: M.onPrimary, opacity: 0.85, letterSpacing: 6 }]}>NURSE</Text>
-                </View>
+        // The Cradlewell brand splash (as in the Cradlewell app): its gradient, the white mark, the wordmark with NURSE.
+        <View style={{ flex: 1, backgroundColor: BRAND_BLUE, paddingTop: insets.top, paddingBottom: insets.bottom + 32, paddingHorizontal: 32 }}>
+            <Image source={require('../../assets/images/splash-bg.jpg')} contentFit="cover" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', rowGap: 20 }} accessible accessibilityRole="header" accessibilityLabel="Cradlewell Nurse">
+                <Image source={require('../../assets/images/splash-logo.png')} contentFit="contain" style={{ width: 112, height: 113 }} />
+                <Image source={require('../../assets/images/splash-word.png')} contentFit="contain" style={{ width: 240, height: 80 }} />
             </View>
             <View style={{ alignItems: 'center', rowGap: 16 }}>
                 <Text style={[T.bodyLarge, { color: M.onPrimary }]}>Care with confidence.</Text>
@@ -37,7 +37,6 @@ export default function Splash() {
                     accessibilityRole="progressbar" accessibilityLabel="Loading">
                     <Animated.View style={{ height: 4, borderRadius: 2, backgroundColor: M.onPrimary, width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }} />
                 </View>
-                <Text style={[T.bodyMedium, { color: M.onPrimary, opacity: 0.85 }]}>Powered by Cradlewell</Text>
             </View>
         </View>
     );

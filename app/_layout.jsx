@@ -5,7 +5,7 @@ import Toast from 'react-native-toast-message';
 import { router, Stack, usePathname, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthProvider } from '../context/authcontext';
@@ -88,14 +88,8 @@ export default function RootLayout() {
     router.replace('/(onboarding)/screens');
   }, []);
 
-  // While the app starts: a plain spinner, no logo or coloured background.
-  if (!loaded) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: M.surface }}>
-        <ActivityIndicator size="large" color={M.primary} />
-      </View>
-    )
-  };
+  // While the fonts load (a moment): the brand blue of the phone's start screen and the splash after it, so nothing flashes.
+  if (!loaded) return <View style={{ flex: 1, backgroundColor: '#6488FF' }} />;
 
   return (
     <>

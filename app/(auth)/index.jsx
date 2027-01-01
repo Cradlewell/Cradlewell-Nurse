@@ -78,8 +78,8 @@ const Index = () => {
                     showsVerticalScrollIndicator={false}
                 >
                     <View style={{ marginTop: 96, rowGap: 8 }}>
-                        <View style={{ width: 64, height: 64, borderRadius: 18, backgroundColor: M.primary, alignItems: 'center', justifyContent: 'center' }}>
-                            <Image source={require('../../assets/images/cradle.png')} contentFit="contain" style={{ width: 48, height: 48 }} accessibilityLabel="Cradlewell" />
+                        <View style={{ width: 64, height: 64, borderRadius: 18, backgroundColor: '#6488FF', alignItems: 'center', justifyContent: 'center' }}>
+                            <Image source={require('../../assets/images/splash-logo.png')} contentFit="contain" style={{ width: 40, height: 40 }} accessibilityLabel="Cradlewell" />
                         </View>
                         <Text style={[T.headlineMedium, { fontFamily: 'jakartaBold', marginTop: 16 }]} accessibilityRole="header">Welcome back</Text>
                         <Text style={[T.bodyLarge, { color: M.onSurfaceVariant }]}>Sign in to your Cradlewell nurse account.</Text>
