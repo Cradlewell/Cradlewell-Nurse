@@ -2,7 +2,7 @@
   "expo": {
     "name": "Cradlewell Nurse",
     "slug": "cradlewell-nurse",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "cradlewellnurse",
@@ -31,6 +31,7 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.cradlewell.nurse",
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"],
       "googleServicesFile": "./google-services.json"
     },
     "web": {
